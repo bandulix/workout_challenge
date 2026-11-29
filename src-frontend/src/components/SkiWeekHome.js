@@ -4,6 +4,7 @@ import PersonaAvatar from "./PersonaAvatar";
 import ProfileAvatar from "./ProfileAvatar";
 import {toast} from "../utils/toasts";
 import {SambucaCounter} from "./SambucaDesk";
+import {BreathMeterButton} from "./BreathMeter";
 import {
     countdownParts,
     freshSnowCm,
@@ -148,7 +149,7 @@ async function shareCountdown(skiweek, now) {
     }
 }
 
-export default function SkiWeekHome({skiweek, participants, variant = "hero", now: pinnedNow, onAddOne, onUndoOne}) {
+export default function SkiWeekHome({skiweek, participants, variant = "hero", now: pinnedNow, onAddOne, onUndoOne, onShareMeter}) {
     const now = useNow(pinnedNow);
     if (!skiweek?.enabled) return null;
     const phase = visiblePhase(skiweek, now);
@@ -218,6 +219,13 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                         lang={lang}
                     />
                 )}
+                <BreathMeterButton
+                    timeZone={skiweek.timezone}
+                    now={now}
+                    count={skiweek.today?.sambuca_mine || 0}
+                    lang={lang}
+                    onShare={onShareMeter}
+                />
             </section>
         );
     }

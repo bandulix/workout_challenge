@@ -6,6 +6,7 @@ import {fetchProtectedImage, useProtectedImage} from "../utils/protectedMedia";
 import {shareHutPostcard} from "../utils/instagramPostcard";
 import {displayCoachText} from "../utils/coachText";
 import {Isolate} from "../utils/miscellaneous";
+import {BreathMeterButton} from "./BreathMeter";
 import {prefersReducedMotion} from "../utils/motion";
 
 const TAP_GAP_MS = 450;
@@ -157,7 +158,7 @@ function pillValue(row, pill) {
     return Math.round(row.punkte || 0);
 }
 
-export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo}) {
+export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo, onShareMeter, now = null}) {
     const [scope, setScope] = useState("day");
     const [pill, setPill] = useState("sambuca");
     const listed = scope === "week" ? skiweek?.board?.week : skiweek?.board?.day;
@@ -180,6 +181,13 @@ export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo}) {
                     lang={lang}
                 />
             )}
+            <BreathMeterButton
+                timeZone={skiweek?.timezone}
+                now={now}
+                count={skiweek?.today?.sambuca_mine || 0}
+                lang={lang}
+                onShare={onShareMeter}
+            />
             <div className="ski-pills" role="tablist">
                 {PILLS.map((item) => (
                     <button key={item.id} type="button" role="tab" aria-selected={pill === item.id}

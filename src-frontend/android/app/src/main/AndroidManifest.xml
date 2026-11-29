@@ -83,6 +83,9 @@
     <!-- Coach photo posts: native camera vs gallery (Capacitor Camera).
          WebView <input capture> is ignored on Android and both buttons
          opened the file picker; HEIC gallery shots were then rejected. -->
+    <!-- Après meter listens for a blow in the WebView. The samples never
+         leave the phone: there is no recorder and no upload. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -98,4 +101,5 @@
         android:resizeable="true" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>
