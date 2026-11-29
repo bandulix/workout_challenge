@@ -50,6 +50,9 @@ export const competitionsApi = createApi({
                 url: `competition/${id}/skiweek/cards/`,
                 method: 'POST',
                 body,
+                // Multipart photo. baseQuery also skips JSON when body is
+                // FormData; the header keeps that obvious next to the call.
+                ...(body instanceof FormData ? {headers: {'X-Skip-Content-Type': '1'}} : {}),
             }),
             invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}, 'Competition'],
         }),

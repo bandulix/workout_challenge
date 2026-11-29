@@ -1,8 +1,148 @@
-import React, {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {Camera, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
 import {shareText} from "../utils/skiweek";
 import {skiLocale, skiT} from "../utils/skiI18n";
 import {useProtectedImage} from "../utils/protectedMedia";
+import {displayCoachText} from "../utils/coachText";
+import {Isolate} from "../utils/miscellaneous";
+import {prefersReducedMotion} from "../utils/motion";
+
+const TAP_GAP_MS = 450;
+const UNDO_FOR_MS = 6000;
+
+export function SambucaCounter({count = 0, pointsEach = 0, onAdd, onUndo, lang = "en"}) {
+    const server = Math.max(0, Number(count) || 0);
+    const serverRef = useRef(server);
+    serverRef.current = server;
+    const [shown, setShown] = useState(server);
+    const [hint, setHint] = useState("");
+    const [flash, setFlash] = useState(false);
+    const [undoUntil, setUndoUntil] = useState(0);
+    const [tick, setTick] = useState(0);
+    const confirmNext = useRef(false);
+    const addLock = useRef(false);
+    const tapId = useRef(0);
+    const inflight = useRef(0);
+    const chain = useRef(Promise.resolve());
+
+    useEffect(() => {
+        if (inflight.current === 0) setShown(server);
+    }, [server]);
+
+    useEffect(() => {
+        if (!hint) return undefined;
+        const timer = setTimeout(() => setHint((current) => (current === hint ? "" : current)), 1600);
+        return () => clearTimeout(timer);
+    }, [hint]);
+
+    useEffect(() => {
+        if (undoUntil <= Date.now()) return undefined;
+        const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, undoUntil - Date.now()) + 30);
+        return () => clearTimeout(timer);
+    }, [undoUntil, tick]);
+
+    function enqueue(task) {
+        const run = chain.current.then(task, task);
+        chain.current = run.then(() => {}, () => {});
+        return run;
+    }
+
+    function haptic() {
+        if (prefersReducedMotion() || typeof navigator === "undefined") return;
+        try {
+            navigator.vibrate?.(12);
+        } catch {
+            /* WebViews without vibration stay quiet. The flash still confirms the tap. */
+        }
+    }
+
+    async function add() {
+        if (addLock.current || !onAdd) return;
+        addLock.current = true;
+        const mine = ++tapId.current;
+        const confirm = confirmNext.current;
+        confirmNext.current = false;
+        inflight.current += 1;
+        setShown((value) => value + 1);
+        setFlash(true);
+        haptic();
+        let saved = false;
+        try {
+            await enqueue(() => onAdd(1, confirm));
+            saved = true;
+            setUndoUntil(Date.now() + UNDO_FOR_MS);
+            setHint(skiT(lang, "added"));
+        } catch (err) {
+            setShown((value) => Math.max(0, value - 1));
+            if (err?.status === 409 && err?.data?.code === "confirm_sambuca") {
+                confirmNext.current = true;
+                setHint(skiT(lang, "confirmSip"));
+                // The next tap is the confirmation the server asked for,
+                // not a second accidental hit.
+                addLock.current = false;
+                tapId.current += 1;
+            } else {
+                setHint(skiT(lang, "sipFailed"));
+            }
+        } finally {
+            inflight.current = Math.max(0, inflight.current - 1);
+            if (!saved && inflight.current === 0) setShown(serverRef.current);
+            setTimeout(() => {
+                if (tapId.current === mine) addLock.current = false;
+                setFlash(false);
+            }, TAP_GAP_MS);
+        }
+    }
+
+    async function undo() {
+        if (!onUndo || shown <= 0) return;
+        inflight.current += 1;
+        setShown((value) => Math.max(0, value - 1));
+        setUndoUntil(0);
+        confirmNext.current = false;
+        let saved = false;
+        try {
+            await enqueue(() => onUndo());
+            saved = true;
+        } catch {
+            setShown((value) => value + 1);
+            setHint(skiT(lang, "sipFailed"));
+        } finally {
+            inflight.current = Math.max(0, inflight.current - 1);
+            if (!saved && inflight.current === 0) setShown(serverRef.current);
+        }
+    }
+
+    const undoFresh = undoUntil > Date.now();
+    const each = Number(pointsEach) || 0;
+    return (
+        <div className="ski-tap" data-undo={undoFresh ? "fresh" : undefined}>
+            <div className="ski-tap-count">
+                <strong className="ski-num" aria-live="polite">{shown}</strong>
+                <span>{skiT(lang, "sambuca")}</span>
+                {each > 0 && <span className="ski-tap-pts">{each} pts</span>}
+            </div>
+            <button
+                type="button"
+                className={"ski-tap-plus" + (flash ? " is-flash" : "")}
+                aria-label={skiT(lang, "addOne")}
+                onClick={add}
+            >
+                +1
+            </button>
+            <button
+                type="button"
+                className="ski-tap-minus"
+                aria-label={undoFresh ? skiT(lang, "undo") : skiT(lang, "minusOne")}
+                disabled={shown <= 0 || !onUndo}
+                onClick={undo}
+            >
+                −1
+            </button>
+            {hint ? <p className="ski-tap-hint" role="status">{hint}</p> : null}
+        </div>
+    );
+}
 
 const PILLS = [
     {id: "punkte", key: "points"},
@@ -16,10 +156,11 @@ function pillValue(row, pill) {
     return Math.round(row.punkte || 0);
 }
 
-export function ApresBoard({skiweek, lang = "en", onUpload}) {
+export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo}) {
     const [scope, setScope] = useState("day");
     const [pill, setPill] = useState("sambuca");
-    const rows = (scope === "week" ? skiweek?.board?.week : skiweek?.board?.day) || [];
+    const listed = scope === "week" ? skiweek?.board?.week : skiweek?.board?.day;
+    const rows = Array.isArray(listed) ? listed : [];
     return (
         <section className="skiweek skiweek-board" aria-label="Après board">
             <div className="ski-hero-top">
@@ -29,6 +170,15 @@ export function ApresBoard({skiweek, lang = "en", onUpload}) {
                     <button type="button" aria-pressed={scope === "week"} onClick={() => setScope("week")}>{skiT(lang, "week")}</button>
                 </div>
             </div>
+            {(onAdd || onUndo) && (
+                <SambucaCounter
+                    count={skiweek?.today?.sambuca_mine || 0}
+                    pointsEach={skiweek?.points_per_sambuca}
+                    onAdd={onAdd}
+                    onUndo={onUndo}
+                    lang={lang}
+                />
+            )}
             <div className="ski-pills" role="tablist">
                 {PILLS.map((item) => (
                     <button key={item.id} type="button" role="tab" aria-selected={pill === item.id}
@@ -41,11 +191,13 @@ export function ApresBoard({skiweek, lang = "en", onUpload}) {
             <ol className="ski-board">
                 {rows.length === 0 && <li className="ski-meta">{skiT(lang, "emptyBoard")}</li>}
                 {rows.map((row, index) => (
-                    <li key={row.user_id}>
+                    <Isolate key={row?.user_id ?? index} fallback={<li className="ski-meta">—</li>}>
+                    <li>
                         <span>{index + 1}</span>
                         <span>{row.username}</span>
                         <strong>{pillValue(row, pill)}</strong>
                     </li>
+                    </Isolate>
                 ))}
             </ol>
             <SkiPhotoStudio skiweek={skiweek} lang={lang} onUpload={onUpload}/>
@@ -67,14 +219,15 @@ function shareCard(title, text) {
 function SkiFrame({card, lang, label, onShare}) {
     const {src} = useProtectedImage(card?.image || null, "card");
     if (!card) return null;
+    const caption = displayCoachText(card.body);
     return (
         <figure className="ski-frame">
             {src && <img src={src} alt={label}/>}
             <figcaption>
-                <p>{card.body}</p>
+                {caption ? <p>{caption}</p> : null}
                 {card.fallback && <p className="ski-meta">{skiT(lang, "photoReady")}</p>}
                 {onShare && (
-                    <button type="button" className="ski-share" onClick={() => onShare(card.body || label)}>
+                    <button type="button" className="ski-share" onClick={() => onShare(caption || label)}>
                         <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
                     </button>
                 )}
@@ -83,14 +236,17 @@ function SkiFrame({card, lang, label, onShare}) {
     );
 }
 
-function PhotoPick({label, ready, onFile, icon}) {
+function PhotoPick({label, ready, onFile, icon, disabled}) {
     return (
-        <label className={"ski-pick" + (ready ? " is-ready" : "")}>
+        <label className={"ski-pick" + (ready ? " is-ready" : "")} aria-disabled={disabled || undefined}>
             {icon}
             <span>{ready ? `${label} · ${ready}` : label}</span>
-            <input type="file" accept="image/*" className="sr-only" onChange={(event) => {
+            <input type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={disabled}
+                   aria-label={label}
+                   onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) onFile(file);
+                event.target.value = "";
+                if (file && !disabled) onFile(file);
             }}/>
         </label>
     );
@@ -99,35 +255,55 @@ function PhotoPick({label, ready, onFile, icon}) {
 export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
     const [slope, setSlope] = useState(null);
     const [evening, setEvening] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const pending = useRef(false);
     const cards = skiweek?.cards || {};
+    const huts = Array.isArray(cards.huts) ? cards.huts : [];
     const ready = skiT(lang, "ready");
+    async function send(kind, files) {
+        if (pending.current || !onUpload) return;
+        pending.current = true;
+        setBusy(true);
+        try {
+            await onUpload(kind, files);
+        } finally {
+            pending.current = false;
+            setBusy(false);
+        }
+    }
     return (
         <div className="ski-photos">
             <p className="ski-kicker">{skiT(lang, "hutTitle")}</p>
             <p className="ski-meta">{skiT(lang, "hutHint")}</p>
-            {(cards.huts || []).map((card) => (
-                <SkiFrame key={card.id} card={card} lang={lang} label={skiT(lang, "hutTitle")}
+            {huts.map((card, index) => (
+                <Isolate key={card?.id ?? index}>
+                <SkiFrame card={card} lang={lang} label={skiT(lang, "hutTitle")}
                           onShare={(text) => shareCard(skiT(lang, "hutTitle"), text)}/>
+                </Isolate>
             ))}
             {onUpload && (
-                <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>}
-                           onFile={(file) => onUpload("hut", [file])}/>
+                <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>} disabled={busy}
+                           onFile={(file) => send("hut", [file])}/>
             )}
             <p className="ski-kicker">{skiT(lang, "splitTitle")}</p>
             <p className="ski-meta">{skiT(lang, "splitHint")}</p>
+            <Isolate>
             <SkiFrame card={cards.split} lang={lang} label={skiT(lang, "splitTitle")}
                       onShare={(text) => shareCard(skiT(lang, "splitTitle"), text)}/>
+            </Isolate>
             {onUpload && (
                 <div className="ski-picks">
                     <PhotoPick label={skiT(lang, "slopePhoto")} ready={slope ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                               disabled={busy}
                                onFile={(file) => {
                                    setSlope(file);
-                                   if (evening) onUpload("split", [file, evening]);
+                                   if (evening) send("split", [file, evening]);
                                }}/>
                     <PhotoPick label={skiT(lang, "eveningPhoto")} ready={evening ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                               disabled={busy}
                                onFile={(file) => {
                                    setEvening(file);
-                                   if (slope) onUpload("split", [slope, file]);
+                                   if (slope) send("split", [slope, file]);
                                }}/>
                 </div>
             )}
@@ -194,7 +370,9 @@ export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
                 <p className="ski-kicker">{skiweek?.resort?.name}</p>
                 <h2 className="ski-open ski-crown-title">{title}</h2>
                 <p>{line}</p>
+                <Isolate>
                 <SkiFrame card={skiweek?.cards?.coronation} lang={lang} label={skiT(lang, "coronation")}/>
+                </Isolate>
                 {onSelfie && (
                     <PhotoPick label={skiT(lang, "selfie")} icon={<Camera className="h-5 w-5"/>} onFile={onSelfie}/>
                 )}

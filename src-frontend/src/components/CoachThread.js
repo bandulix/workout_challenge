@@ -8,7 +8,7 @@ import {drillInstructorApi, useReplyToDrillMessageMutation} from "../utils/reduc
 import {useProtectedImage} from "../utils/protectedMedia";
 import {elapsedSince, timeAgo} from "../utils/time";
 import {RoastGallery} from "./gameBits";
-import {stripCharacterCountSuffix} from "../utils/coachText";
+import {displayCoachText} from "../utils/coachText";
 import {accentHex} from "./gameBits";
 
 function CoachFeedback({id}) {
@@ -151,7 +151,7 @@ function CoachThread({message, persona, canReply = true, defaultOpen = false, cl
 
             {open && (
                 <div className="mt-2 space-y-2.5 min-w-0">
-                    {replies.filter((r) => (r.body || "").trim() || r.image).map((r) => (
+                    {replies.filter((r) => displayCoachText(r.body).trim() || r.image).map((r) => (
                         <div key={r.id} className="flex items-start gap-2">
                             {r.is_coach ? (
                                 <PersonaAvatar persona={persona} size={24}/>
@@ -164,14 +164,14 @@ function CoachThread({message, persona, canReply = true, defaultOpen = false, cl
                                 {/* break-words: pasted URLs / unbreakable strings wrap
                                     instead of overflowing the viewport (page scrolled
                                     sideways on smartphones). */}
-                                {(r.is_coach ? stripCharacterCountSuffix(r.body) : (r.body || "")).trim() ? (
+                                {displayCoachText(r.is_coach ? r.body : (r.body || "")).trim() ? (
                                 r.is_coach
-                                    ? <CoachBody text={stripCharacterCountSuffix(r.body)}/>
+                                    ? <CoachBody text={displayCoachText(r.body)}/>
                                     : <p className="text-sm leading-snug break-words dark:text-gray-100">{r.body}</p>
                                 ) : null}
                                 {r.image && (
                                     <ReplyImage url={r.image}
-                                                alt={r.body ? `Coach remix: ${r.is_coach ? stripCharacterCountSuffix(r.body) : r.body}` : "Coach remix"}
+                                                alt={r.body ? `Coach remix: ${r.is_coach ? displayCoachText(r.body) : r.body}` : "Coach remix"}
                                                 elapsed={elapsedSince(r.posted_at, now)}/>
                                 )}
                                 <p className="text-xs text-muted mt-1">

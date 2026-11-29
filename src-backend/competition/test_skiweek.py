@@ -133,6 +133,90 @@ class SkiWeekDomainTests(TestCase):
         self.assertEqual(summary["my_sambuca_points"], 10.0)
         self.assertEqual(summary["my_points"], summary["my_piste_points"] + 10.0)
 
+    def test_manual_ski_day_scores_without_elevation_photo_or_ai(self):
+        """A quick log sends duration only. Points come from the goals,
+        not from elevation, a photo, or the coach. Celery is mocked off
+        in setUp; the Points row is written in the save itself.
+        """
+        from django.db.models import Sum
+        from .skiweek import build_payload
+
+        with override_settings(OPENAI_API_KEY="", LLM_IMAGE_API_KEY="", LLM_IMAGE_BASE_URL="", LLM_IMAGE_MODEL=""):
+            workout = Workout.objects.create(
+                user=self.owner,
+                sport_type="AlpineSki",
+                start_datetime=_at(datetime.date(2026, 2, 9), 11),
+                duration=datetime.timedelta(minutes=45),
+                intensity_category=2,
+            )
+        total = Points.objects.filter(workout=workout).aggregate(total=Sum("points_capped"))["total"]
+        self.assertGreater(float(total or 0), 0)
+        self.assertIsNone(workout.elevation_m)
+        payload = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 9), 16))
+        self.assertGreater(payload["today"]["my_points"], 0)
+        self.assertEqual(payload["today"]["piste"]["elevation_m"], 0.0)
+
+        client = APIClient()
+        client.force_authenticate(self.owner)
+        failed = client.post(
+            f"/api/competition/{self.competition.id}/skiweek/cards/",
+            {"kind": "hut"},
+            format="multipart",
+        )
+        self.assertGreaterEqual(failed.status_code, 400)
+        again = Points.objects.filter(workout=workout).aggregate(total=Sum("points_capped"))["total"]
+        self.assertEqual(again, total)
+
+    def test_opening_morning_in_the_resort_zone_still_scores(self):
+        """00:30 in Zurich on opening day is still the previous date in UTC.
+        The ski week has started; the activity must not be stored as 0.
+        The evening before opening stays outside the week.
+        """
+        from django.db.models import Sum
+
+        with override_settings(TIME_ZONE="UTC"):
+            opening = Workout.objects.create(
+                user=self.owner,
+                sport_type="AlpineSki",
+                start_datetime=_at(self.start, 0, 30),
+                duration=datetime.timedelta(minutes=40),
+                intensity_category=2,
+            )
+            before = Workout.objects.create(
+                user=self.mats,
+                sport_type="AlpineSki",
+                start_datetime=_at(self.start - datetime.timedelta(days=1), 22),
+                duration=datetime.timedelta(minutes=40),
+                intensity_category=2,
+            )
+        opening_pts = Points.objects.filter(workout=opening, goal__competition=self.competition).aggregate(total=Sum("points_capped"))["total"]
+        before_pts = Points.objects.filter(workout=before, goal__competition=self.competition).aggregate(total=Sum("points_capped"))["total"]
+        self.assertGreater(float(opening_pts or 0), 0)
+        self.assertIsNone(before_pts)
+
+    def test_backfill_adds_points_only_when_they_are_missing(self):
+        from django.core.management import call_command
+        from django.db.models import Sum
+        from io import StringIO
+
+        workout = Workout(
+            user=self.owner,
+            sport_type="Snowboard",
+            start_datetime=_at(datetime.date(2026, 2, 10), 12),
+            duration=datetime.timedelta(minutes=60),
+            intensity_category=2,
+        )
+        workout.save(score=False)
+        self.assertFalse(Points.objects.filter(workout=workout).exists())
+        out = StringIO()
+        call_command("backfill_ski_points", competition=self.competition.id, stdout=out)
+        total = Points.objects.filter(workout=workout).aggregate(total=Sum("points_capped"))["total"]
+        self.assertGreater(float(total or 0), 0)
+        self.assertIn("added", out.getvalue())
+        rows = Points.objects.filter(workout=workout).count()
+        call_command("backfill_ski_points", competition=self.competition.id, stdout=StringIO())
+        self.assertEqual(Points.objects.filter(workout=workout).count(), rows)
+
     def test_points_per_sambuca_is_configurable_and_undo_removes_them(self):
         self.campaign.points_per_sambuca = Decimal("8.00")
         self.campaign.save(update_fields=["points_per_sambuca"])

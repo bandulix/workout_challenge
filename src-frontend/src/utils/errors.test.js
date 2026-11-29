@@ -16,6 +16,11 @@ describe("errText", () => {
         expect(errText({status: 429, data: {}})).toMatch(/too many attempts/i);
     });
 
+    it("maps an oversized upload", () => {
+        expect(errText({status: 413, data: "<html>too big</html>"})).toMatch(/too large/i);
+        expect(errText({status: "PARSING_ERROR", originalStatus: 413, data: "<html></html>"})).toMatch(/too large/i);
+    });
+
     it("prefers DRF detail over field errors", () => {
         expect(errText({status: 400, data: {detail: "Invite token invalid."}})).toBe("Invite token invalid.");
         expect(errText({status: 400, data: {message: "Nope", detail: "Detail wins"}})).toBe("Detail wins");

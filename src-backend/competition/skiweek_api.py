@@ -1,14 +1,24 @@
 """Ski week HTTP API: resort list, home payload, Sambuca counter, snow."""
 
+import logging
+
 from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from workout_challenge.images import validate_and_reencode_image
+from workout_challenge.images import (
+    ProtectedMediaRenderer,
+    empty_picture_response,
+    serve_picture,
+    validate_and_reencode_image,
+)
+
+logger = logging.getLogger(__name__)
 
 from .models import Competition, SambucaEntry
 from .resorts import public_resort_list
@@ -135,6 +145,7 @@ class SkiWeekSipView(APIView):
 
 class SkiWeekSipPhotoView(APIView):
     permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer, ProtectedMediaRenderer]
 
     def get(self, request, competition_id, entry_id):
         competition = _member_competition(request, competition_id)
@@ -143,14 +154,12 @@ class SkiWeekSipPhotoView(APIView):
             pk=entry_id,
         )
         if not entry.photo:
-            raise Http404
-        content_type = "image/jpeg"
-        name = entry.photo.name.lower()
-        if name.endswith(".png"):
-            content_type = "image/png"
-        elif name.endswith(".webp"):
-            content_type = "image/webp"
-        return FileResponse(entry.photo.open("rb"), content_type=content_type)
+            return empty_picture_response()
+        try:
+            return serve_picture(entry.photo, request=request, size=_picture_size(request))
+        except Exception:
+            logger.warning("Ski sip photo %s could not be served", entry_id, exc_info=True)
+            return empty_picture_response()
 
 
 class SkiWeekCardView(APIView):
@@ -196,11 +205,30 @@ class SkiWeekCardView(APIView):
         except SkiPhotoError as exc:
             status = 409 if exc.code == "already" else 400
             return Response({"detail": exc.code, "code": exc.code}, status=status)
-        return Response(build_payload(campaign, request.user), status=201)
+        except Exception:
+            logger.exception("Ski card save failed")
+            return Response(
+                {"detail": "That photo could not be saved.", "code": "save_failed"},
+                status=500,
+            )
+        try:
+            payload = build_payload(campaign, request.user)
+        except Exception:
+            # The photo is already stored. A broken home payload must not
+            # turn the upload into a failure the client has to retry.
+            logger.exception("Ski week payload failed after a photo save")
+            payload = {"enabled": True, "cards": {"coronation": None, "huts": [], "split": None}}
+        return Response(payload, status=201)
+
+
+def _picture_size(request):
+    size = request.query_params.get("size")
+    return size if size in ("card", "avatar") else None
 
 
 class SkiWeekCardImageView(APIView):
     permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer, ProtectedMediaRenderer]
 
     def get(self, request, competition_id, card_id):
         from .models import SkiPhotoCard
@@ -220,9 +248,9 @@ class SkiWeekCardImageView(APIView):
         if which == "source_b":
             picture = card.source_b
         if not picture:
-            raise Http404
-        content_type = "image/jpeg"
-        name = picture.name.lower()
-        if name.endswith(".png"):
-            content_type = "image/png"
-        return FileResponse(picture.open("rb"), content_type=content_type)
+            return empty_picture_response()
+        try:
+            return serve_picture(picture, request=request, size=_picture_size(request))
+        except Exception:
+            logger.warning("Ski card image %s could not be served", card_id, exc_info=True)
+            return empty_picture_response()

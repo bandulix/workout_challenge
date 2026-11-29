@@ -177,3 +177,228 @@ class SkiPhotoTests(TestCase):
         prompt = build_roast_image_prompt(persona_name="Alpine Coach", sport_type="AlpineSki")
         self.assertIn("IMAGE 1", prompt)
         self.assertTrue(callable(generate_roast_image))
+
+    def test_upload_stores_the_photo_and_edits_later(self):
+        with mock.patch("competition.ski_photos._render", side_effect=AssertionError("edited inline")), \
+                mock.patch("competition.tasks.finish_ski_card.delay") as delay:
+            card = create_card(self.campaign, "hut", [self.lena], [_file()], day=self.day)
+        delay.assert_called_once_with(card.id)
+        self.assertTrue(card.fallback)
+        self.assertTrue(card.source)
+        self.assertFalse(card.result)
+        self.assertIn("Zermatt", card.body)
+        message = DrillInstructorMessage.objects.get(pk=card.message_id)
+        self.assertEqual(message.kind, DrillInstructorMessage.KIND_SKIWEEK)
+        self.assertIn("Zermatt", message.body)
+
+    def test_finish_task_applies_the_edit_to_the_card_and_the_feed(self):
+        from .ski_photos import apply_live_edit
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            card = create_card(self.campaign, "hut", [self.lena], [_file()], day=self.day)
+        with mock.patch("competition.ski_photos._render", return_value=PNG_1PX), \
+                mock.patch("competition.ski_photos._speak", return_value="The fire is lit at Zermatt."):
+            apply_live_edit(card.id)
+        card.refresh_from_db()
+        self.assertFalse(card.fallback)
+        self.assertTrue(card.result)
+        self.assertIn("fire", card.body)
+        message = DrillInstructorMessage.objects.get(pk=card.message_id)
+        self.assertIn("fire", message.body)
+        self.assertTrue(message.image)
+
+    def test_a_failed_coach_line_still_keeps_the_photo(self):
+        def writer(*_args):
+            raise RuntimeError("llm down")
+
+        card = create_card(
+            self.campaign, "hut", [self.lena], [_file()],
+            day=self.day, editor=lambda *args: None, writer=writer,
+        )
+        self.assertTrue(card.pk)
+        self.assertTrue(card.source)
+        self.assertTrue(card.fallback)
+        self.assertIn("Zermatt", card.body)
+        self.assertTrue(DrillInstructorMessage.objects.filter(pk=card.message_id).exists())
+
+    def test_a_failed_feed_post_still_returns_the_card(self):
+        with mock.patch("drill_instructor.models.DrillInstructorMessage.save", side_effect=RuntimeError("db")):
+            card = create_card(
+                self.campaign, "hut", [self.lena], [_file()],
+                day=self.day, editor=_paint, writer=lambda *args: "The fire is lit.",
+            )
+        self.assertTrue(card.pk)
+        self.assertFalse(card.fallback)
+        self.assertIsNone(card.message_id)
+
+    def test_api_stores_the_photo_without_editing_inline(self):
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        with mock.patch("competition.tasks.finish_ski_card.delay") as delay, \
+                mock.patch("competition.ski_photos._render", side_effect=AssertionError("edited inline")):
+            response = client.post(
+                f"/api/competition/{self.competition.id}/skiweek/cards/",
+                {"kind": "hut", "image": _file()},
+                format="multipart",
+            )
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(len(body["cards"]["huts"]), 1)
+        self.assertTrue(body["cards"]["huts"][0]["fallback"])
+        self.assertIn("which=source", body["cards"]["huts"][0]["image"])
+        delay.assert_called_once()
+        self.assertEqual(SkiPhotoCard.objects.count(), 1)
+
+    def test_json_body_does_not_save_a_card(self):
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        response = client.post(
+            f"/api/competition/{self.competition.id}/skiweek/cards/",
+            data=b"not-json",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(SkiPhotoCard.objects.count(), 0)
+
+    def test_missing_card_file_does_not_500(self):
+        hut = create_card(
+            self.campaign, "hut", [self.lena], [_file("hut.jpg")],
+            day=self.day, editor=_paint, writer=lambda *a: "The fire is lit.", post=False,
+        )
+        hut.result.storage.delete(hut.result.name)
+        mats = APIClient()
+        mats.force_authenticate(self.mats)
+        missing = mats.get(f"/api/competition/{self.competition.id}/skiweek/cards/{hut.id}/image/")
+        self.assertEqual(missing.status_code, 204)
+
+    def test_one_bad_card_does_not_drop_the_others(self):
+        from .ski_photos import card_payload, cards_payload
+        create_card(
+            self.campaign, "hut", [self.lena], [_file("hut.jpg")],
+            day=self.day, editor=_paint, writer=lambda *a: "The fire is lit.", post=False,
+        )
+        create_card(
+            self.campaign, "split", [self.lena], [_file("a.jpg"), _file("b.jpg")],
+            day=self.day, editor=_paint, writer=lambda *a: None, post=False,
+        )
+
+        def flaky(card, competition_id):
+            if card.kind == "hut":
+                raise RuntimeError("bad row")
+            return card_payload(card, competition_id)
+
+        with mock.patch("competition.ski_photos.card_payload", side_effect=flaky):
+            payload = cards_payload(self.campaign, self.lena)
+        self.assertEqual(payload["huts"], [])
+        self.assertIsNotNone(payload["split"])
+
+    def test_home_payload_survives_a_broken_card_list(self):
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        with mock.patch("competition.ski_photos.cards_payload", side_effect=RuntimeError("bad")):
+            response = client.get(f"/api/competition/{self.competition.id}/skiweek/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["cards"]["huts"], [])
+        self.assertTrue(response.json()["enabled"])
+
+    def test_one_broken_feed_message_does_not_blank_the_thread(self):
+        from drill_instructor.serializers import DrillInstructorMessageSerializer
+        config = DrillInstructorConfig.objects.get(competition=self.competition)
+        DrillInstructorMessage.objects.create(
+            config=config, kind=DrillInstructorMessage.KIND_SKIWEEK, body="BOOM",
+        )
+        DrillInstructorMessage.objects.create(
+            config=config, kind=DrillInstructorMessage.KIND_PUSH, body="Still here.",
+        )
+        real = DrillInstructorMessageSerializer.get_image
+
+        def get_image(self, obj):
+            if obj.body == "BOOM":
+                raise RuntimeError("broken image")
+            return real(self, obj)
+
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        with mock.patch.object(DrillInstructorMessageSerializer, "get_image", get_image):
+            response = client.get(
+                f"/api/drill-instructor/message/?competition={self.competition.id}&limit=15",
+            )
+        self.assertEqual(response.status_code, 200)
+        bodies = [row["body"] for row in response.json()["results"]]
+        self.assertIn("Still here.", bodies)
+        self.assertNotIn("BOOM", bodies)
+
+    def test_oversized_upload_is_refused_and_heic_is_stored_as_jpeg(self):
+        from io import BytesIO
+
+        from PIL import Image
+        from pillow_heif import register_heif_opener
+
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        url = f"/api/competition/{self.competition.id}/skiweek/cards/"
+        huge = SimpleUploadedFile("big.jpg", b"\xff" * (5 * 1024 * 1024 + 1), content_type="image/jpeg")
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            too_big = client.post(url, {"kind": "hut", "image": huge}, format="multipart")
+        self.assertEqual(too_big.status_code, 400)
+        self.assertEqual(too_big.json()["code"], "bad_image")
+        self.assertEqual(SkiPhotoCard.objects.count(), 0)
+
+        register_heif_opener()
+        buf = BytesIO()
+        Image.new("RGB", (16, 16), (12, 80, 140)).save(buf, format="HEIF")
+        heic = SimpleUploadedFile("iphone.heic", buf.getvalue(), content_type="image/heic")
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            saved = client.post(url, {"kind": "hut", "image": heic}, format="multipart")
+        self.assertEqual(saved.status_code, 201, saved.content)
+        card = SkiPhotoCard.objects.get()
+        self.assertTrue(card.source.name.lower().endswith(".jpg"))
+        self.assertGreater(card.source.size, 0)
+
+    def test_apres_split_and_a_timed_out_edit_still_render_in_the_feed(self):
+        from .ski_photos import apply_live_edit
+
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        url = f"/api/competition/{self.competition.id}/skiweek/cards/"
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            split = client.post(
+                url,
+                {"kind": "split", "image": _file("slope.jpg"), "image_b": _file("evening.jpg")},
+                format="multipart",
+            )
+            hut = client.post(url, {"kind": "hut", "image": _file("hut.jpg")}, format="multipart")
+        self.assertEqual(split.status_code, 201, split.content)
+        self.assertEqual(hut.status_code, 201, hut.content)
+        self.assertEqual(split.json()["cards"]["split"]["user_id"], self.lena.id)
+        self.assertTrue(split.json()["cards"]["split"]["fallback"])
+        card = SkiPhotoCard.objects.get(kind="hut")
+        with mock.patch("competition.ski_photos._render", side_effect=TimeoutError("image edit timed out")):
+            apply_live_edit(card.id)
+        card.refresh_from_db()
+        self.assertTrue(card.fallback)
+        self.assertFalse(card.result)
+        feed = client.get(f"/api/drill-instructor/message/?competition={self.competition.id}&limit=15")
+        self.assertEqual(feed.status_code, 200)
+        ski = [row for row in feed.json()["results"] if row["kind"] == "skiweek"]
+        self.assertEqual(len(ski), 1)
+        self.assertIn("Zermatt", ski[0]["body"])
+        self.assertIsNone(ski[0]["workout"])
+        self.assertEqual(ski[0]["replies"], [])
+
+    def test_missing_ai_key_keeps_the_original_and_does_not_call_the_model(self):
+        from django.test import override_settings
+
+        from .ski_photos import apply_live_edit
+
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            card = create_card(self.campaign, "hut", [self.lena], [_file("hut.jpg")], day=self.day)
+        with override_settings(OPENAI_API_KEY="", LLM_IMAGE_API_KEY="", LLM_IMAGE_BASE_URL="", LLM_IMAGE_MODEL=""), \
+                mock.patch("drill_instructor.llm_client.generate_roast_image", side_effect=AssertionError("model called")):
+            apply_live_edit(card.id)
+        card.refresh_from_db()
+        self.assertTrue(card.fallback)
+        self.assertFalse(card.result)
+        self.assertIn("Zermatt", card.body)
+        message = DrillInstructorMessage.objects.get(pk=card.message_id)
+        self.assertEqual(message.kind, DrillInstructorMessage.KIND_SKIWEEK)
+        self.assertIn("Zermatt", message.body)

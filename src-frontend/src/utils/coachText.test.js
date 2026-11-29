@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {stripCharacterCountSuffix} from "./coachText";
+import {displayCoachText, stripCharacterCountSuffix} from "./coachText";
 
 describe("stripCharacterCountSuffix", () => {
     it.each([
@@ -12,5 +12,14 @@ describe("stripCharacterCountSuffix", () => {
         ["214 km of jokes", "214 km of jokes"],
     ])("filters only a trailing count from %j", (value, expected) => {
         expect(stripCharacterCountSuffix(value)).toBe(expected);
+    });
+});
+
+describe("displayCoachText", () => {
+    it("turns a missing coach line into an empty string", () => {
+        expect(displayCoachText(null)).toBe("");
+        expect(displayCoachText(undefined)).toBe("");
+        expect(displayCoachText(12)).toBe("");
+        expect(displayCoachText("The hut is warm.\u200b")).toBe("The hut is warm.");
     });
 });

@@ -178,6 +178,131 @@ def _resolved_client(timeout=None, max_retries=None):
     return OpenAI(**client_kwargs), config, None
 
 
+def _redact_secrets(text, secrets):
+    out = text or ""
+    for secret in secrets:
+        if secret:
+            out = out.replace(secret, "[redacted]")
+    return out[:200]
+
+
+def _classify_provider_failure(exc):
+    """A short label for a failed provider call. Never includes the key."""
+    status = getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    if status in (401, 403) or "invalid api key" in text or "incorrect api key" in text:
+        return "invalid"
+    if status == 402 or "insufficient_quota" in text or "billing" in text:
+        return "billing"
+    if status == 429:
+        return "rate_limited"
+    if status == 404:
+        return "model"
+    if _is_timeout(exc) or "connection" in text or "name or service not known" in text:
+        return "unreachable"
+    return "error"
+
+
+def llm_health_report(*, ping=True):
+    """What the process will use for AI calls, plus a live chat ping.
+
+    The report never includes the API key. ``chat`` is ``ok``, ``missing``,
+    ``rejected_url``, ``unavailable``, ``invalid``, ``billing``,
+    ``rate_limited``, ``model``, ``unreachable``, or ``error``.
+    ``image`` is ``not_configured`` when no ``LLM_IMAGE_*`` endpoint is
+    set. A live image edit is not requested: that spends credit. The
+    image check only asks ``GET /models`` whether the key is accepted.
+    """
+    from site_settings.models import resolve_llm_settings
+
+    config = resolve_llm_settings()
+    image_cfg = _image_endpoint_config()
+    key = config["api_key"] or ""
+    report = {
+        "key_set": bool(key),
+        "key_length": len(key),
+        "provider": config["provider"],
+        "base_url": config["base_url"] or "https://api.openai.com/v1",
+        "model": config["model"],
+        "email_model": config["email_model"],
+        "image_base_url": image_cfg["base_url"] if image_cfg else "",
+        "image_model": image_cfg["model"] if image_cfg else "",
+        "image_separate_key": bool(image_cfg and image_cfg.get("api_key")),
+        "chat": "not_checked",
+        "chat_detail": "",
+        "image": "not_configured" if image_cfg is None else "not_checked",
+        "image_detail": "" if image_cfg is None else "",
+    }
+    if not ping:
+        return report
+
+    client, resolved, error = _resolved_client(timeout=15, max_retries=0)
+    secrets = [key]
+    if image_cfg and image_cfg.get("api_key"):
+        secrets.append(image_cfg["api_key"])
+    if client is None:
+        if not key:
+            report["chat"] = "missing"
+        elif error and "rejected" in error:
+            report["chat"] = "rejected_url"
+        else:
+            report["chat"] = "unavailable"
+        report["chat_detail"] = _redact_secrets(error or "", secrets)
+    else:
+        try:
+            response = client.chat.completions.create(
+                model=resolved["model"],
+                messages=[{"role": "user", "content": "Reply with the single word OK"}],
+                max_tokens=8,
+                temperature=0,
+                **_minimax_extra_body(resolved),
+            )
+            reply = (response.choices[0].message.content or "").strip()
+            report["chat"] = "ok"
+            report["chat_detail"] = _redact_secrets(reply, secrets)[:40]
+        except Exception as exc:  # noqa: BLE001 - the SDK raises many subclasses
+            report["chat"] = _classify_provider_failure(exc)
+            report["chat_detail"] = _redact_secrets(f"{type(exc).__name__}: {exc}", secrets)
+
+    if image_cfg is not None:
+        status, detail = _image_auth_status(image_cfg, secrets)
+        report["image"] = status
+        report["image_detail"] = detail
+    return report
+
+
+def _image_auth_status(image_cfg, secrets):
+    """Whether the image endpoint accepts its key. No image is generated."""
+    import requests as _requests
+
+    base = _safe_base_url(image_cfg["base_url"])
+    if not base:
+        return "rejected_url", "LLM_IMAGE_BASE_URL was rejected."
+    api_key = image_cfg.get("api_key")
+    if not api_key:
+        from site_settings.models import resolve_llm_settings
+        api_key = resolve_llm_settings()["api_key"]
+    if not api_key:
+        return "missing", "No LLM_IMAGE_API_KEY and no OPENAI_API_KEY."
+    try:
+        response = _requests.get(
+            base.rstrip("/") + "/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=15,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return "unreachable", _redact_secrets(f"{type(exc).__name__}: {exc}", secrets)
+    if response.status_code == 200:
+        return "ok", "The image endpoint accepted the key."
+    if response.status_code in (401, 403):
+        return "invalid", f"HTTP {response.status_code}"
+    if response.status_code == 402:
+        return "billing", "HTTP 402"
+    if response.status_code == 404:
+        return "unknown", "HTTP 404 on /models. The key was not rejected."
+    return "error", f"HTTP {response.status_code}"
+
+
 def _minimax_extra_body(config) -> dict:
     """MiniMax M3 runs "adaptive thinking" by default: the reasoning is
     billed as completion tokens and can consume the whole max_tokens

@@ -16,6 +16,7 @@ export function errText(err, fallback = DEFAULT_MESSAGE) {
     // fetchBaseQuery shapes: {status: 'FETCH_ERROR'|'TIMEOUT_ERROR'|...}
     if (err.status === "FETCH_ERROR") return "No connection to the server. Check your network and try again.";
     if (err.status === "TIMEOUT_ERROR") return "The server is not answering. Try again in a moment.";
+    if (err.status === 413 || err.originalStatus === 413) return "That photo is too large. Try a smaller one.";
     if (err.status === 429) return "Too many attempts. Give it a minute and try again.";
 
     const data = err.data;

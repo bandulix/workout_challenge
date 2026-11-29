@@ -19,7 +19,8 @@ import usePollingInterval from "../utils/usePollingInterval";
 import {usePaneLayout} from "../utils/useWideLayout";
 import {feedSfxItems, hallSfxItems, useSfxObserver} from "../utils/sfx";
 import {PaneHead} from "../components/uiBits";
-import {stripCharacterCountSuffix} from "../utils/coachText";
+import {displayCoachText} from "../utils/coachText";
+import {Isolate} from "../utils/miscellaneous";
 
 // ---------------------------------------------------------------------------
 // The Coach page: the Drill Instructor as the heart of the app.
@@ -46,14 +47,15 @@ const KIND_LABEL = {
     claim: "Claimed",
     war: "War",
     duel: "Duel",
+    skiweek: "Ski week",
 };
 
 
 function CoachQuote({message, empty, accentStyle}) {
     const body = message
         ? (message.kind === "photo"
-            ? (stripCharacterCountSuffix(message.body) || `${message.author_name || "Someone"} shared a photo in the feed.`)
-            : stripCharacterCountSuffix(message.body))
+            ? (displayCoachText(message.body) || `${message.author_name || "Someone"} shared a photo in the feed.`)
+            : displayCoachText(message.body))
         : null;
     const kind = message ? (KIND_LABEL[message.kind] || "Latest") : null;
     const who = message
@@ -148,7 +150,7 @@ function CoachHero({persona, config, message: latest, briefing, ownedCompetition
 
             <div className="relative space-y-4 px-5 pb-2 sm:px-8">
                     {latest?.kind === "activity" && config ? (
-                        activityCard(latest, latest?.id === lastOwnActivityId)
+                        <Isolate>{activityCard(latest, latest?.id === lastOwnActivityId)}</Isolate>
                     ) : (
                         <CoachQuote
                             message={latest}

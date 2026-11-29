@@ -258,13 +258,14 @@ def post_workout_comment(self, workout_id):
     start_dt = workout.start_datetime
     if isinstance(start_dt, str):
         start_dt = datetime.datetime.fromisoformat(start_dt.replace("Z", "+00:00"))
-    start_day = timezone.localtime(start_dt).date() if timezone.is_aware(start_dt) else start_dt.date()
+    # Same window as scoring, including a ski week's resort timezone.
+    # A date-only filter dropped the first hour of opening day in UTC.
+    from competition.scorer import competitions_covering_workout
+    covered_ids = [c.pk for c in competitions_covering_workout(workout.user, start_dt)]
 
     Competition = apps.get_model("competition", "Competition")
     competitions = Competition.objects.filter(
-        start_date__lte=start_day,
-        end_date__gte=start_day,
-        user=workout.user,
+        pk__in=covered_ids,
         drill_instructor__enabled=True,
     ).select_related("drill_instructor", "drill_instructor__persona")
 
@@ -377,9 +378,7 @@ def post_workout_comment(self, workout_id):
         from .game import evaluate_workout_game
         arcade_configs = DrillInstructorConfig.objects.filter(
             enabled=True,
-            competition__user=workout.user,
-            competition__start_date__lte=start_day,
-            competition__end_date__gte=start_day,
+            competition_id__in=covered_ids,
         ).select_related("competition")
         for arcade_config in arcade_configs:
             try:

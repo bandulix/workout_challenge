@@ -38,6 +38,16 @@ def settle_skiweek_crowns(self):
         return {"settled": 0}
 
 
+@app.task(bind=True, max_retries=0, time_limit=240, soft_time_limit=210)
+def finish_ski_card(self, card_id):
+    """Coach edit for one ski photo. The upload request must not wait on it."""
+    from competition.ski_photos import apply_live_edit
+    try:
+        apply_live_edit(card_id)
+    except Exception:
+        logger.exception("Ski card edit failed for %s", card_id)
+
+
 @app.task(bind=True, max_retries=0, time_limit=120)
 def settle_duels(self):
     if is_task_already_executing("settle_duels"):

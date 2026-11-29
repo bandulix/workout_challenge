@@ -604,11 +604,60 @@ class DrillInstructorMessageSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def to_representation(self, instance):
-        data = super().to_representation(instance)
+        try:
+            data = super().to_representation(instance)
+        except Exception:
+            # One corrupt row (a half-written ski photo, a missing file)
+            # must not 500 the whole coach feed.
+            logger.exception("Coach message %s could not be serialized", getattr(instance, "pk", None))
+            return self._safe_stub(instance)
         competition = getattr(getattr(instance, "config", None), "competition", None)
         if not _is_staff_or_owner(self.context.get("request"), competition):
             data.pop("error", None)
         return data
+
+    @staticmethod
+    def _safe_stub(instance):
+        posted = getattr(instance, "posted_at", None)
+        posted_at = posted.isoformat() if hasattr(posted, "isoformat") else None
+        competition_id = None
+        try:
+            competition_id = instance.config.competition_id
+        except Exception:
+            competition_id = None
+        return {
+            "id": getattr(instance, "pk", None),
+            "config": getattr(instance, "config_id", None),
+            "kind": getattr(instance, "kind", None) or "push",
+            "workout": None,
+            "body": "",
+            "posted_at": posted_at,
+            "success": False,
+            "competition_id": competition_id,
+            "competition_name": None,
+            "persona_name": None,
+            "persona_tagline": None,
+            "persona_avatar": None,
+            "persona_profile_picture": None,
+            "persona_theme_color": None,
+            "athlete_name": None,
+            "athlete_profile_picture": None,
+            "workout_user_id": None,
+            "workout_summary": None,
+            "points_capped": None,
+            "points_raw": None,
+            "points_breakdown": [],
+            "order_ribbon": False,
+            "photo_action": None,
+            "replies": [],
+            "image": None,
+            "author_id": None,
+            "author_name": None,
+            "author_profile_picture": None,
+            "reacts": [],
+            "echoes": [],
+            "athlete_echoes_held": 0,
+        }
 
     def get_photo_action(self, obj):
         if obj.kind != DrillInstructorMessage.KIND_ACTIVITY or not obj.workout_id:
