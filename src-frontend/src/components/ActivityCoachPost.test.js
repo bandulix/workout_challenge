@@ -110,6 +110,37 @@ describe("activity coach post", () => {
         expect(screen.getByRole("img", {name: "Coach edit of Charlotte's Run"})).toBeTruthy();
     });
 
+    it("still shows the activity when the coach line is missing", () => {
+        renderPost({...activityMessage(), body: null, replies: []});
+        expect(screen.getByText("Charlotte")).toBeTruthy();
+    });
+
+    it("still shows the activity when a coach reply has no text", () => {
+        render(
+            <Provider store={store}>
+                <ActivityCoachPost
+                    message={{
+                        ...activityMessage(),
+                        replies: [{
+                            id: 30,
+                            kind: "reaction",
+                            is_coach: true,
+                            body: null,
+                            posted_at: posted,
+                        }],
+                    }}
+                    persona={{name: "Drill Sergeant", avatar: "sergeant", theme_color: "#d7ff3e"}}
+                    meId={4}
+                    canReply
+                    defaultOpen
+                    competitionId={3}
+                />
+            </Provider>,
+        );
+        expect(screen.getByText("Charlotte")).toBeTruthy();
+        expect(screen.getByLabelText("Reply to Drill Sergeant")).toBeTruthy();
+    });
+
     it("still shows a coach reaction when the activity has no photo", () => {
         const message = activityMessage();
         message.replies = [];

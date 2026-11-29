@@ -19,8 +19,9 @@ import {buildRematchSeed} from "../utils/rematch";
 import {
     ChangeTeamButton,
 } from "../forms/basicComponents";
-import {ErrorBoxSection, PageWrapper} from "../utils/miscellaneous";
+import {ErrorBoxSection, Isolate, PageWrapper} from "../utils/miscellaneous";
 import {errText} from "../utils/errors";
+import {buildSkiCardForm} from "../utils/skiUpload";
 import {EmptyState, PaneHead, paneCardClass} from "../components/uiBits";
 import {useDispatch} from "react-redux";
 import {teamsApi} from "../utils/reducers/teamsSlice";
@@ -621,14 +622,18 @@ export default function Competition() {
     // generated line is the only string that uses the persona language.
     const skiLang = "en";
     async function uploadCard(kind, files) {
-        const body = new FormData();
-        body.append("kind", kind);
-        body.append("image", files[0]);
-        if (files[1]) body.append("image_b", files[1]);
         try {
+            const body = await buildSkiCardForm(kind, files);
             await postCard({id, body}).unwrap();
-        } catch {
-            /* the card stays as it was; the coach line explains a miss */
+            // The hut card also lands in the coach thread. That cache is
+            // a different API slice, so the competition tag refresh does
+            // not pull it in on its own.
+            dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
+        } catch (err) {
+            const message = err?.code === "too_large" || err?.code === "need_photo"
+                ? err.message
+                : errText(err, "That photo could not be saved. The rest of the challenge is still here.");
+            toast.error(message);
         }
     }
     async function addSambuca(amount, confirm = false) {
@@ -749,6 +754,7 @@ export default function Competition() {
             )}
 
             {skiweek?.enabled && !wide && (
+                <Isolate>
                 <div className="container mx-auto px-4">
                     {skiweek.phase === "ended" ? (
                         <SkiFinale skiweek={skiweek} lang={skiLang}/>
@@ -766,6 +772,7 @@ export default function Competition() {
                         </button>
                     )}
                 </div>
+                </Isolate>
             )}
             <div className="container mx-auto p-4">
 
@@ -780,7 +787,9 @@ export default function Competition() {
                     const feedPane = (
                         <div>
                         {skiweek?.enabled && skiweek.phase === "prestart" && (
-                            <SkiWeekHome skiweek={skiweek} participants={competition?.user_info} variant="teaser"/>
+                            <Isolate>
+                                <SkiWeekHome skiweek={skiweek} participants={competition?.user_info} variant="teaser"/>
+                            </Isolate>
                         )}
                         {!wide && hasTrail && (
                             <ExpeditionTeaser expedition={expedition} onOpen={() => setTab("trail")}/>
@@ -790,7 +799,11 @@ export default function Competition() {
                         </div>
                     );
                     const trailPane = <div>{trailPanel}</div>;
-                    const apresPane = <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard}/>;
+                    const apresPane = (
+                        <Isolate>
+                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard}/>
+                        </Isolate>
+                    );
                     const boardPane = (
                         <div>
                         {wide && trailPanel}
@@ -833,6 +846,7 @@ export default function Competition() {
                         const skiColumn = (
                             <div className="min-w-0 max-w-[540px]">
                                     {skiweek?.enabled && (
+                                        <Isolate>
                                         <div className="mb-4">
                                             {skiweek.phase === "ended" ? (
                                                 <SkiFinale skiweek={skiweek} lang={skiLang}/>
@@ -850,6 +864,7 @@ export default function Competition() {
                                                 </button>
                                             )}
                                         </div>
+                                        </Isolate>
                                     )}
                                     {feedPane}
                                     {hasSki && boardFirst ? null : hasSki && <div className="mt-4">{apresPane}</div>}
@@ -876,6 +891,7 @@ export default function Competition() {
                 })()}
             </div>
             {sambucaOpen && skiweek?.enabled && (
+                <Isolate fallback={null}>
                 <SambucaSheet
                     skiweek={skiweek}
                     lang={skiLang}
@@ -883,9 +899,12 @@ export default function Competition() {
                     onAdd={(amount) => addSambuca(amount)}
                     onUndo={() => undoSip({id, kind: "sambuca"})}
                 />
+                </Isolate>
             )}
             {crownOpen && skiweek?.enabled && (
+                <Isolate fallback={null}>
                 <ChampReveal skiweek={skiweek} lang={skiLang} onClose={() => setCrownOpen(false)} onSelfie={(file) => uploadCard("coronation", [file])}/>
+                </Isolate>
             )}
             {showRematchForm && competition && isOwner && (
                 <CompetitionForm

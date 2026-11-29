@@ -3,6 +3,7 @@ import {Camera, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
 import {shareText} from "../utils/skiweek";
 import {skiLocale, skiT} from "../utils/skiI18n";
 import {useProtectedImage} from "../utils/protectedMedia";
+import {Isolate} from "../utils/miscellaneous";
 
 const PILLS = [
     {id: "punkte", key: "points"},
@@ -19,7 +20,8 @@ function pillValue(row, pill) {
 export function ApresBoard({skiweek, lang = "en", onUpload}) {
     const [scope, setScope] = useState("day");
     const [pill, setPill] = useState("sambuca");
-    const rows = (scope === "week" ? skiweek?.board?.week : skiweek?.board?.day) || [];
+    const listed = scope === "week" ? skiweek?.board?.week : skiweek?.board?.day;
+    const rows = Array.isArray(listed) ? listed : [];
     return (
         <section className="skiweek skiweek-board" aria-label="Après board">
             <div className="ski-hero-top">
@@ -41,11 +43,13 @@ export function ApresBoard({skiweek, lang = "en", onUpload}) {
             <ol className="ski-board">
                 {rows.length === 0 && <li className="ski-meta">{skiT(lang, "emptyBoard")}</li>}
                 {rows.map((row, index) => (
-                    <li key={row.user_id}>
+                    <Isolate key={row?.user_id ?? index} fallback={<li className="ski-meta">—</li>}>
+                    <li>
                         <span>{index + 1}</span>
                         <span>{row.username}</span>
                         <strong>{pillValue(row, pill)}</strong>
                     </li>
+                    </Isolate>
                 ))}
             </ol>
             <SkiPhotoStudio skiweek={skiweek} lang={lang} onUpload={onUpload}/>
@@ -100,14 +104,17 @@ export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
     const [slope, setSlope] = useState(null);
     const [evening, setEvening] = useState(null);
     const cards = skiweek?.cards || {};
+    const huts = Array.isArray(cards.huts) ? cards.huts : [];
     const ready = skiT(lang, "ready");
     return (
         <div className="ski-photos">
             <p className="ski-kicker">{skiT(lang, "hutTitle")}</p>
             <p className="ski-meta">{skiT(lang, "hutHint")}</p>
-            {(cards.huts || []).map((card) => (
-                <SkiFrame key={card.id} card={card} lang={lang} label={skiT(lang, "hutTitle")}
+            {huts.map((card, index) => (
+                <Isolate key={card?.id ?? index}>
+                <SkiFrame card={card} lang={lang} label={skiT(lang, "hutTitle")}
                           onShare={(text) => shareCard(skiT(lang, "hutTitle"), text)}/>
+                </Isolate>
             ))}
             {onUpload && (
                 <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>}
@@ -115,8 +122,10 @@ export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
             )}
             <p className="ski-kicker">{skiT(lang, "splitTitle")}</p>
             <p className="ski-meta">{skiT(lang, "splitHint")}</p>
+            <Isolate>
             <SkiFrame card={cards.split} lang={lang} label={skiT(lang, "splitTitle")}
                       onShare={(text) => shareCard(skiT(lang, "splitTitle"), text)}/>
+            </Isolate>
             {onUpload && (
                 <div className="ski-picks">
                     <PhotoPick label={skiT(lang, "slopePhoto")} ready={slope ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
@@ -194,7 +203,9 @@ export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
                 <p className="ski-kicker">{skiweek?.resort?.name}</p>
                 <h2 className="ski-open ski-crown-title">{title}</h2>
                 <p>{line}</p>
+                <Isolate>
                 <SkiFrame card={skiweek?.cards?.coronation} lang={lang} label={skiT(lang, "coronation")}/>
+                </Isolate>
                 {onSelfie && (
                     <PhotoPick label={skiT(lang, "selfie")} icon={<Camera className="h-5 w-5"/>} onFile={onSelfie}/>
                 )}

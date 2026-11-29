@@ -1041,8 +1041,12 @@ def compute_week_awards(campaign):
 
 
 def _cards(campaign, user):
-    from .ski_photos import cards_payload
-    return cards_payload(campaign, user)
+    try:
+        from .ski_photos import cards_payload
+        return cards_payload(campaign, user)
+    except Exception:
+        logger.exception("Ski cards left out of the home payload")
+        return {"coronation": None, "huts": [], "split": None}
 
 
 def award_payload(campaign, now=None):

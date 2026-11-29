@@ -23,19 +23,30 @@ if (process.env.NODE_ENV !== 'production') {
 
 const requestTimings = new Map();
 
+// JSON is the default. A FormData body must NOT get that header: the
+// browser only adds the multipart boundary when Content-Type is unset.
+// Forcing application/json drops the boundary and Django never sees the file.
+export function setJsonContentType(headers, arg) {
+    const body = arg && typeof arg === 'object' ? arg.body : undefined;
+    const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+    if (multipart || headers.get('X-Skip-Content-Type')) {
+        headers.delete('X-Skip-Content-Type');
+        headers.delete('Content-Type');
+        return headers;
+    }
+    headers.set('Content-Type', 'application/json');
+    return headers;
+}
+
 const rawBaseQuery = fetchBaseQuery({
     baseUrl: getServerUrl() + '/api/',
     cache: 'no-store',
     // Send httpOnly refresh cookie on same-origin / credentialed calls.
     credentials: 'include',
     timeout: 30000,
-    prepareHeaders: (headers) => {
+    prepareHeaders: (headers, {arg}) => {
         const token = getAccessToken();
-        if (headers.get('X-Skip-Content-Type')) {
-            headers.delete('X-Skip-Content-Type');
-        } else {
-            headers.set('Content-Type', 'application/json');
-        }
+        setJsonContentType(headers, arg);
         headers.set('X-Requested-With', 'WorkoutChallenge');
         if (isNativeApp()) {
             headers.set('X-WC-Client', 'native');

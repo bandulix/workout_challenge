@@ -15,8 +15,9 @@ import logging
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from .skiweek import resort_day as current_resort_day
+from .skiweek import resort_day as resort_day_for
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +137,45 @@ def _llm_line(kind, *, names, resort, language, persona):
     return body
 
 
+def _resort_today(campaign):
+    return resort_day_for(timezone.now(), campaign.timezone, campaign.day_cutoff_hour)
+
+
 def _save_upload(field, upload):
     field.save(upload.name or "photo.jpg", upload, save=False)
+
+
+def _image_paths(card):
+    paths = []
+    for field in (card.source, card.source_b):
+        if not field:
+            continue
+        try:
+            paths.append(field.path)
+        except Exception:
+            logger.warning("Ski photo path unreadable for card %s", card.pk, exc_info=True)
+    return paths
+
+
+def _readable(field):
+    if not field:
+        return False
+    try:
+        return field.storage.exists(field.name)
+    except Exception:
+        return False
+
+
+def _copy_picture(message, card):
+    picture = card.result if _readable(card.result) else card.source
+    if not _readable(picture):
+        return
+    picture.open("rb")
+    try:
+        data = picture.read()
+    finally:
+        picture.close()
+    message.image.save(f"skicard-{card.id}.jpg", ContentFile(data), save=True)
 
 
 def _post_feed(campaign, card, users):
@@ -150,19 +188,117 @@ def _post_feed(campaign, card, users):
         config=config,
         kind=DrillInstructorMessage.KIND_SKIWEEK,
         user=None,
-        body=card.body,
+        body=card.body or "",
         posted_at=card.created_at,
     )
     message.save()
-    picture = card.result if card.result else card.source
-    if picture:
-        picture.open("rb")
-        data = picture.read()
-        picture.close()
-        message.image.save(f"skicard-{card.id}.jpg", ContentFile(data), save=True)
+    # Link the row before the image copy. A missing file must not leave
+    # an unlinked message that a retry would post a second time.
     card.message_id = message.id
     card.save(update_fields=["message_id"])
+    try:
+        _copy_picture(message, card)
+    except Exception:
+        logger.warning("Ski card %s joined the feed without its picture", card.pk, exc_info=True)
     return message.id
+
+
+def _safe_post_feed(campaign, card, users, post, kind):
+    from .models import SkiPhotoCard
+    if not post or kind != SkiPhotoCard.KIND_HUT or card.message_id:
+        return
+    try:
+        _post_feed(campaign, card, users)
+    except Exception:
+        logger.exception("Ski card %s could not join the feed", card.pk)
+
+
+def _coach_voice(campaign):
+    persona = None
+    language = "en"
+    config = getattr(campaign.competition, "drill_instructor", None)
+    if config is not None and config.persona_id:
+        persona = config.persona
+        language = persona.language or "en"
+    return persona, language
+
+
+def _compose(card, users, *, editor, writer):
+    """Fill body and result. Failures keep the original photo and a safe line."""
+    resort = card.campaign.resort_name or "the mountain"
+    persona, language = _coach_voice(card.campaign)
+    names = _names(users)
+    rendered = None
+    try:
+        rendered = _render(card.kind, _image_paths(card), resort, editor)
+    except Exception:
+        logger.warning("Ski photo render failed", exc_info=True)
+        rendered = None
+    try:
+        card.body = _speak(
+            card.kind, names=names, resort=resort, language=language, persona=persona, writer=writer,
+        )
+    except Exception:
+        logger.warning("Ski photo line failed", exc_info=True)
+        card.body = fallback_line(card.kind, names=names, resort=resort, language=language)
+    if rendered:
+        try:
+            ext = "jpg" if rendered[:3] == b"\xff\xd8\xff" else "png"
+            card.result.save(f"{card.kind}-{card.id}.{ext}", ContentFile(rendered), save=False)
+            card.fallback = False
+        except Exception:
+            logger.warning("Ski photo result could not be stored", exc_info=True)
+            card.fallback = True
+    else:
+        card.fallback = True
+    card.save()
+    return card
+
+
+def _enqueue_edit(card_id):
+    try:
+        from competition.tasks import finish_ski_card
+        finish_ski_card.delay(card_id)
+    except Exception:
+        logger.exception("Ski card edit could not be queued for %s", card_id)
+
+
+def _refresh_feed(card):
+    from drill_instructor.models import DrillInstructorMessage
+    message = DrillInstructorMessage.objects.filter(pk=card.message_id).first()
+    if message is None:
+        return
+    message.body = card.body or ""
+    message.save(update_fields=["body"])
+    try:
+        _copy_picture(message, card)
+    except Exception:
+        logger.warning("Ski card %s feed picture was not refreshed", card.pk, exc_info=True)
+
+
+def apply_live_edit(card_id):
+    """Run the image edit and coach line outside the upload request."""
+    from .models import SkiPhotoCard
+
+    card = (
+        SkiPhotoCard.objects.select_related("campaign", "campaign__competition", "user")
+        .filter(pk=card_id)
+        .first()
+    )
+    if card is None or (card.result and not card.fallback):
+        return card
+    users = list(card.subjects.all())
+    if not users and card.user_id:
+        users = [card.user]
+    _compose(card, users, editor=None, writer=None)
+    if card.kind == SkiPhotoCard.KIND_HUT and not card.message_id:
+        _safe_post_feed(card.campaign, card, users, True, card.kind)
+    elif card.message_id:
+        try:
+            _refresh_feed(card)
+        except Exception:
+            logger.exception("Ski card %s feed refresh failed", card.pk)
+    return card
 
 
 def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer=None, post=True):
@@ -179,7 +315,7 @@ def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer
         raise SkiPhotoError("need_two")
     if not uploads:
         raise SkiPhotoError("need_photo")
-    day = day or current_resort_day(campaign)
+    day = day or _resort_today(campaign)
     owner = users[0] if users else None
     if kind != SkiPhotoCard.KIND_CORONATION and owner is None:
         raise SkiPhotoError("need_user")
@@ -193,12 +329,7 @@ def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer
         raise SkiPhotoError("already")
 
     resort = campaign.resort_name or "the mountain"
-    persona = None
-    language = "en"
-    config = getattr(campaign.competition, "drill_instructor", None)
-    if config is not None and config.persona_id:
-        persona = config.persona
-        language = persona.language or "en"
+    _, language = _coach_voice(campaign)
 
     card = existing.first() if kind == SkiPhotoCard.KIND_CORONATION and existing.exists() else SkiPhotoCard(
         campaign=campaign, user=owner, kind=kind, resort_day=day,
@@ -217,24 +348,21 @@ def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer
     except IntegrityError:
         raise SkiPhotoError("already")
 
-    paths = [p for p in (card.source.path, card.source_b.path if card.source_b else None) if p]
-    rendered = None
-    try:
-        rendered = _render(kind, paths, resort, editor)
-    except Exception:
-        logger.warning("Ski photo render failed", exc_info=True)
-        rendered = None
     names = _names(users)
-    card.body = _speak(kind, names=names, resort=resort, language=language, persona=persona, writer=writer)
-    if rendered:
-        ext = "jpg" if rendered[:3] == b"\xff\xd8\xff" else "png"
-        card.result.save(f"{kind}-{card.id}.{ext}", ContentFile(rendered), save=False)
-        card.fallback = False
-    else:
+    # The live image edit blocks for up to three minutes. The upload
+    # request only stores the original and a safe line, then a worker
+    # finishes the postcard. Injected editor/writer (tests, the demo
+    # seed) stay inline so the returned card is already finished.
+    if editor is None and writer is None:
+        card.body = fallback_line(kind, names=names, resort=resort, language=language)
         card.fallback = True
-    card.save()
-    if post and kind == SkiPhotoCard.KIND_HUT and not card.message_id:
-        _post_feed(campaign, card, users)
+        card.save()
+        _safe_post_feed(campaign, card, users, post, kind)
+        _enqueue_edit(card.id)
+        return card
+
+    _compose(card, users, editor=editor, writer=writer)
+    _safe_post_feed(campaign, card, users, post, kind)
     return card
 
 
@@ -272,18 +400,25 @@ def coronate_if_ready(campaign, settlement, *, editor=None, writer=None):
 
 def card_payload(card, competition_id):
     base = f"/api/competition/{competition_id}/skiweek/cards/{card.id}/image/"
+    show_original = card.fallback or not _readable(card.result)
+    day = card.resort_day.isoformat() if card.resort_day else ""
+    subjects = []
+    try:
+        subjects = [
+            {"id": user.id, "name": user.first_name or user.username}
+            for user in card.subjects.all()
+        ]
+    except Exception:
+        logger.warning("Ski card %s subjects could not be read", card.pk, exc_info=True)
     return {
         "id": card.id,
         "kind": card.kind,
-        "resort_day": card.resort_day.isoformat(),
-        "body": card.body,
-        "fallback": card.fallback,
-        "image": base + ("?which=source" if card.fallback or not card.result else ""),
+        "resort_day": day,
+        "body": card.body or "",
+        "fallback": bool(show_original),
+        "image": base + ("?which=source" if show_original else ""),
         "original": base + "?which=source",
-        "subjects": [
-            {"id": user.id, "name": user.first_name or user.username}
-            for user in card.subjects.all()
-        ],
+        "subjects": subjects,
         "user_id": card.user_id,
     }
 
@@ -295,10 +430,15 @@ def cards_payload(campaign, user):
     huts = []
     split = None
     for card in rows:
+        try:
+            payload = card_payload(card, campaign.competition_id)
+        except Exception:
+            logger.warning("Skipping unreadable ski card %s", card.pk, exc_info=True)
+            continue
         if card.kind == SkiPhotoCard.KIND_CORONATION and coronation is None:
-            coronation = card_payload(card, campaign.competition_id)
+            coronation = payload
         elif card.kind == SkiPhotoCard.KIND_HUT and len(huts) < 6:
-            huts.append(card_payload(card, campaign.competition_id))
+            huts.append(payload)
         elif card.kind == SkiPhotoCard.KIND_SPLIT and card.user_id == getattr(user, "id", None) and split is None:
-            split = card_payload(card, campaign.competition_id)
+            split = payload
     return {"coronation": coronation, "huts": huts, "split": split}

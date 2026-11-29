@@ -55,6 +55,27 @@ describe("Sambuca desk", () => {
         expect(screen.queryByText("Lena")).toBeNull();
     });
 
+    it("keeps the board and the good photo when one card cannot render", () => {
+        const error = console.error;
+        console.error = () => {};
+        try {
+            render(<ApresBoard skiweek={{
+                ...skiweek,
+                cards: {
+                    huts: [
+                        {id: 1, body: {bad: true}, image: null},
+                        {id: 2, body: "The hut is warm.", image: null},
+                    ],
+                },
+            }}/>);
+            expect(screen.getByText("The hut is warm.")).toBeTruthy();
+            expect(screen.getByText("Lena")).toBeTruthy();
+            expect(screen.getByText(/couldn't be shown/i)).toBeTruthy();
+        } finally {
+            console.error = error;
+        }
+    });
+
     it("names every athlete who shares the crown", () => {
         render(<ChampReveal skiweek={skiweek} onClose={vi.fn()}/>);
         expect(screen.getByText(/Lena and Mats share the crown/)).toBeTruthy();

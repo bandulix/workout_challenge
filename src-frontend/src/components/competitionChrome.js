@@ -31,7 +31,8 @@ import {toast} from "../utils/toasts";
 import {feedSfxItems, useSfxObserver} from "../utils/sfx";
 import {pageResults, scoreGoals} from "../utils/queryPage";
 import {challengeEndChip} from "../utils/challenge";
-import {stripCharacterCountSuffix} from "../utils/coachText";
+import {displayCoachText} from "../utils/coachText";
+import {Isolate} from "../utils/miscellaneous";
 
 export function HeaderIconButton({onClick, title, icon: Icon, danger = false, isLoading = false}) {
     return (
@@ -243,6 +244,7 @@ const KIND_LABEL = {
     claim: "Claimed",
     war: "War",
     duel: "Duel",
+    skiweek: "Ski week",
 };
 
 function dayLabel(iso) {
@@ -671,7 +673,7 @@ function FeedStats({message, mine}) {
 }
 
 function cleanBody(text) {
-    return stripCharacterCountSuffix(text).replace(/\u200b/g, "");
+    return displayCoachText(text);
 }
 
 function cardSurface(mine) {
@@ -1095,28 +1097,28 @@ export function CoachCorner({competition, isOwner}) {
         };
         const canReply = Boolean(config.enabled && m.kind === "activity");
         const open = m.id === replyTargetId;
+        let post;
         if (m.kind === "photo") {
-            return (
-                <li key={m.id} id={`post-${m.id}`} className="min-w-0">
-                    <PhotoMessage message={m} persona={threadPersona} canReply={false}
-                                  defaultOpen={open} now={Date.now()}/>
-                </li>
+            post = (
+                <PhotoMessage message={m} persona={threadPersona} canReply={false}
+                              defaultOpen={open} now={Date.now()}/>
             );
-        }
-        if (m.kind === "activity") {
-            return (
-                <li key={m.id} id={`post-${m.id}`} className="min-w-0">
-                    <ActivityCoachPost message={m} persona={threadPersona} canReply={canReply}
-                                       defaultOpen={open}
-                                       competitionId={competition.id}
-                                       visionCapable={config.vision_capable}/>
-                </li>
+        } else if (m.kind === "activity") {
+            post = (
+                <ActivityCoachPost message={m} persona={threadPersona} canReply={canReply}
+                                   defaultOpen={open}
+                                   competitionId={competition.id}
+                                   visionCapable={config.vision_capable}/>
+            );
+        } else {
+            post = (
+                <AnnouncementPost message={m} persona={threadPersona} canReply={canReply}
+                                  defaultOpen={open}/>
             );
         }
         return (
             <li key={m.id} id={`post-${m.id}`} className="min-w-0">
-                <AnnouncementPost message={m} persona={threadPersona} canReply={canReply}
-                                  defaultOpen={open}/>
+                <Isolate>{post}</Isolate>
             </li>
         );
     }

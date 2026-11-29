@@ -162,4 +162,28 @@ function PageWrapper({additionClasses = '', children}) {
     )
 }
 
-export {throwErrorWithCode, deepDiff, compareDictLists, PageWrapper, BoxSection, ErrorBoxSection, ErrorBoundary};
+// One broken card, feed post, or payload must not unmount the page.
+// The root ErrorBoundary replaces the whole app; this one replaces
+// only the subtree that threw.
+class Isolate extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = {failed: false};
+    }
+
+    static getDerivedStateFromError() {
+        return {failed: true};
+    }
+
+    componentDidCatch(error) {
+        console.error("Skipped a broken section:", error);
+    }
+
+    render() {
+        if (!this.state.failed) return this.props.children;
+        if ("fallback" in this.props) return this.props.fallback;
+        return <p className="px-1 py-2 text-sm text-muted">This part couldn&apos;t be shown.</p>;
+    }
+}
+
+export {throwErrorWithCode, deepDiff, compareDictLists, PageWrapper, BoxSection, ErrorBoxSection, ErrorBoundary, Isolate};
