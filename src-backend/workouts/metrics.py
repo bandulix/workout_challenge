@@ -8,8 +8,13 @@ _ELEVATION_KEYS = (
     "elevationGain",
     "elevation_gain",
     "elevation_gain_m",
+    "elevation_gain_meters",
+    "elevationGainMeters",
     "total_elevation_gain_m",
     "elevation_meters",
+    # Samsung Health Data SDK ExerciseSession.altitudeGain, in metres.
+    "altitudeGain",
+    "altitude_gain",
     "totalAscent",
     "total_ascent",
 )

@@ -1082,6 +1082,82 @@ class HealthWorkoutMappingTests(TestCase):
         props = workout_to_props(self.user, payload)
         self.assertEqual(props["distance"], 5.0)
 
+    def test_samsung_ski_uses_elevation_gain_and_descent_count(self):
+        # Galaxy Watch / Samsung Health: vertical is altitudeGain, which
+        # Open Wearables republishes as elevation_gain_meters. There is
+        # no runs field; a small `count` on a ski session is the descents.
+        from .health import workout_to_props
+        payload = {
+            "id": "9f1c2a34-0000-4aaa-bbbb-111122223333",
+            "type": "SKIING",
+            "startDate": "2026-02-09T08:10:00Z",
+            "endDate": "2026-02-09T11:40:00Z",
+            "duration_seconds": 12600,
+            "distance_meters": 28600,
+            "calories_kcal": 980,
+            "elevation_gain_meters": 1860.44,
+            "count": 11,
+            "source": {"provider": "samsung"},
+        }
+        props = workout_to_props(self.user, payload)
+        self.assertEqual(props["sport_type"], "AlpineSki")
+        self.assertEqual(props["elevation_m"], 1860.4)
+        self.assertEqual(props["runs"], 11)
+        self.assertEqual(props["distance"], 28.6)
+
+    def test_samsung_altitude_gain_alias_and_values_array(self):
+        from .health import workout_to_props
+        payload = {
+            "id": "9f1c2a34-0000-4aaa-bbbb-111122223333",
+            "type": "snowboarding",
+            "startDate": "2026-02-09T08:10:00Z",
+            "endDate": "2026-02-09T10:10:00Z",
+            "values": [
+                {"type": "altitude_gain", "value": 940, "unit": "m"},
+            ],
+            "countType": "DESCENT",
+            "count": 6,
+        }
+        props = workout_to_props(self.user, payload)
+        self.assertEqual(props["sport_type"], "Snowboard")
+        self.assertEqual(props["elevation_m"], 940.0)
+        self.assertEqual(props["runs"], 6)
+
+    def test_samsung_does_not_invent_runs_or_vertical(self):
+        # elev_high/elev_low is the altitude range, not metres skied.
+        # A step-sized count, a single lap, and a non-ski count are not runs.
+        from .health import workout_to_props
+        ski = workout_to_props(self.user, self._payload(
+            type="skiing",
+            elev_high=3200,
+            elev_low=1600,
+            laps=[{"distanceM": 4000}],
+            count=8000,
+        ))
+        self.assertNotIn("elevation_m", ski)
+        self.assertNotIn("runs", ski)
+        ride = workout_to_props(self.user, self._payload(
+            type="cycling",
+            elevation_gain_meters=640,
+            count=12,
+        ))
+        self.assertEqual(ride["elevation_m"], 640.0)
+        self.assertNotIn("runs", ride)
+
+    def test_ski_laps_count_as_runs_when_there_are_several(self):
+        from .health import workout_to_props
+        props = workout_to_props(self.user, self._payload(
+            type="BACKCOUNTRY_SKIING",
+            elevation_gain_meters=2100,
+            segments=[
+                {"kind": "lap", "distance_meters": 1200},
+                {"kind": "lap", "distance_meters": 900},
+                {"kind": "lap", "distance_meters": 1400},
+            ],
+        ))
+        self.assertEqual(props["sport_type"], "BackcountrySki")
+        self.assertEqual(props["runs"], 3)
+
     def test_distance_from_health_connect_laps(self):
         # ExerciseSessionRecord often has no session distance; laps carry
         # distanceM in metres.
@@ -1281,6 +1357,7 @@ class HealthConnectorTests(TestCase):
         self.assertEqual(len(workouts), 2)
         self.assertEqual(req.call_count, 2)
         self.assertEqual(req.call_args_list[1].kwargs["params"]["cursor"], "cursor-2")
+        self.assertEqual(req.call_args_list[0].kwargs["params"]["include"], "segments")
 
     def test_empty_data_page_does_not_fall_through_to_items(self):
         from .health import _ow_page_items_and_cursor

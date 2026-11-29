@@ -335,6 +335,8 @@ _OW_FIELD_ALIASES = {
     "activityType": "type",
     "caloriesKcal": "calories_kcal",
     "distanceMeters": "distance_meters",
+    "elevationGainMeters": "elevation_gain_meters",
+    "altitudeGain": "altitude_gain",
     "avgHeartRateBpm": "avg_heart_rate_bpm",
     "avgPaceSecPerKm": "avg_pace_sec_per_km",
     "workoutId": "id",
@@ -403,10 +405,11 @@ def workout_to_props(user, ow_workout: dict) -> dict | None:
     avg_hr = _ow_pick(ow_workout, "avg_heart_rate_bpm", "avg_hr", "average_heart_rate")
 
     from workouts.metrics import optional_activity_metrics
+    sport = map_health_sport_type(ow_workout.get("type"))
     props = {
         "user": user,
         "health_id": str(health_id),
-        "sport_type": map_health_sport_type(ow_workout.get("type")),
+        "sport_type": sport,
         "start_datetime": start_dt,
         "duration": datetime.timedelta(seconds=int(duration_s)),
         "distance": distance_km_from_ow(ow_workout, duration_s),
@@ -414,7 +417,80 @@ def workout_to_props(user, ow_workout: dict) -> dict | None:
         "intensity_category": _estimate_intensity(avg_hr, kcal, int(duration_s)),
     }
     props.update(optional_activity_metrics(ow_workout))
+    # Fill only what the shared key scan missed (values[], ski count, laps).
+    for key, value in _samsung_piste(ow_workout, sport).items():
+        props.setdefault(key, value)
     return props
+
+
+# Galaxy Watch ski days are Samsung Health sessions. The Health Data SDK
+# puts vertical on ExerciseSession.altitudeGain (metres). Open Wearables
+# republishes that as elevation_gain_meters. There is no runs field:
+# Samsung marks segments as unsupported, and Health Connect laps are
+# optional time slices, not descents. `count` is the only countable
+# figure, and only a small count on a ski sport is treated as runs.
+_SKI_SPORTS = {"AlpineSki", "Snowboard", "BackcountrySki", "NordicSki", "Snowshoe"}
+_RUN_COUNT_TYPES = ("run", "rep", "descent", "lap", "ski")
+
+
+def _samsung_piste(ow_workout: dict, sport: str) -> dict:
+    """Elevation and, when Samsung actually sent them, ski runs."""
+    out = {}
+    elevation = _elevation_metres(ow_workout)
+    if elevation is not None and 0 <= elevation <= 20000:
+        out["elevation_m"] = round(elevation, 1)
+    if sport not in _SKI_SPORTS:
+        return out
+    runs = _ski_runs(ow_workout)
+    if runs is not None and 0 <= runs <= 400:
+        out["runs"] = runs
+    return out
+
+
+def _elevation_metres(ow_workout: dict):
+    for key in (
+        "elevation_gain_meters",
+        "altitude_gain",
+        "altitudeGain",
+        "total_elevation_gain",
+        "elevation_gain",
+    ):
+        number = _as_float(ow_workout.get(key))
+        if number is not None:
+            return number
+    entry = _values_entry(
+        ow_workout,
+        ("elevation_gain", "elevation_gain_meters", "altitude_gain", "altitudeGain", "total_elevation_gain"),
+    )
+    if entry is not None:
+        return _as_float(entry.get("value"))
+    return None
+
+
+def _ski_runs(ow_workout: dict):
+    count = _as_float(ow_workout.get("count"))
+    count_type = str(ow_workout.get("countType") or ow_workout.get("count_type") or "").lower()
+    if count is not None and count == int(count):
+        named = any(token in count_type for token in _RUN_COUNT_TYPES)
+        # A missing type with a small count is how a Galaxy Watch ski
+        # session reports descents. A step total is thousands and is ignored.
+        if named or (not count_type and count <= 80):
+            return int(count)
+    laps = []
+    for key in ("segments", "laps"):
+        rows = ow_workout.get(key)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            kind = str(row.get("kind") or row.get("type") or "lap").lower()
+            if kind in ("lap", "run", "descent", "segment"):
+                laps.append(row)
+    # One lap is the session itself, not a descent count.
+    if len(laps) >= 2:
+        return len(laps)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -459,6 +535,9 @@ def _fetch_workouts(health_user_id: str, since: datetime.datetime) -> list:
             "start_date": _ow_dt_param(since),
             "end_date": _ow_dt_param(until),
             "limit": 100,
+            # Laps/segments are omitted unless asked for. Samsung Health
+            # does not fill them; Health Connect sessions sometimes do.
+            "include": "segments",
         }
         if cursor:
             params["cursor"] = cursor
