@@ -647,10 +647,13 @@ export function feedTrio(message) {
     const km = summary.match(/([\d.]+)\s*km/);
     const points = message?.points_capped;
     const hasPoints = points != null && points !== "";
+    const cappedN = Math.round(Number(points) || 0);
+    const rawN = Math.round(Number(message?.points_raw) || 0);
+    const limited = hasPoints && rawN > cappedN;
     return [
         {label: "Distance", value: km ? Number(km[1]).toFixed(1) : "—", unit: km ? "km" : ""},
         {label: "Time", value: minutes ? minutes[1] : "—", unit: minutes ? "min" : ""},
-        {label: "Points", value: hasPoints ? String(Math.round(Number(points) || 0)) : "—", unit: hasPoints ? "pts" : ""},
+        {label: "Points", value: hasPoints ? String(cappedN) : "—", unit: hasPoints ? (limited && cappedN === 0 ? "capped" : "pts") : ""},
     ];
 }
 

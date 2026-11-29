@@ -412,6 +412,10 @@ class MapStravaSportTypeTests(TestCase):
         self.assertEqual(_map_sport_type("Basketball"), "Basketball")
         self.assertEqual(_map_sport_type("MuayThai"), "MuayThai")
         self.assertEqual(_map_sport_type("Workout"), "Workout")
+        self.assertEqual(_map_sport_type("AlpineSki"), "AlpineSki")
+        self.assertEqual(_map_sport_type("Ski"), "AlpineSki")
+        self.assertEqual(_map_sport_type("DownhillSkiing"), "AlpineSki")
+        self.assertEqual(_map_sport_type("Snowboard"), "Snowboard")
 
     def test_unknown_types_fall_back_to_workout(self):
         from .strava import _map_sport_type

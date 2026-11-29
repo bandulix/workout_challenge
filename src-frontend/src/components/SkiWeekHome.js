@@ -199,6 +199,7 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                 <Mountain/>
                 <p className="ski-kicker">{skiT(lang, "today")} · {resort}</p>
                 <div className="ski-live-stats">
+                    <div><span>{skiT(lang, "points")}</span><strong className="ski-num ski-num-sm">{Math.round(Number(skiweek.today?.my_points) || 0)}</strong></div>
                     <div><span>{skiT(lang, "vertical")}</span><strong className="ski-num ski-num-sm">{Math.round(piste.elevation_m || 0)}</strong></div>
                     <div><span>{skiT(lang, "runs")}</span><strong className="ski-num ski-num-sm">{piste.runs || 0}</strong></div>
                     <div><span>Km</span><strong className="ski-num ski-num-sm">{piste.distance_km || 0}</strong></div>

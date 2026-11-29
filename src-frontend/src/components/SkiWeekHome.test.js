@@ -78,6 +78,17 @@ describe("SkiWeekHome countdown", () => {
         expect(screen.queryByRole("timer")).toBeNull();
     });
 
+    it("shows today's points even when vertical is still zero", () => {
+        const live = skiweek();
+        live.phase = "live";
+        live.today = {piste: {elevation_m: 0, runs: 0, distance_km: 0}, my_points: 50};
+        render(<SkiWeekHome skiweek={live} variant="live" now={AT}/>);
+        expect(screen.getByText("Points")).toBeTruthy();
+        expect(screen.getByText("50")).toBeTruthy();
+        expect(screen.getByText("Vertical")).toBeTruthy();
+        expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+    });
+
     it("repeats a short teaser on the feed", () => {
         render(<SkiWeekHome skiweek={skiweek()} variant="teaser" now={BEFORE}/>);
         expect(screen.getByText(/1d /)).toBeTruthy();

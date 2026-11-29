@@ -10,20 +10,18 @@ from django.utils import timezone
 from workout_challenge.celery import app, is_task_already_executing
 from django.db.models import Q
 
-from workouts.models import Workout, SPORT_TYPES, find_duplicate_workout
+from workouts.models import Workout, find_duplicate_workout
+from workouts.sport_types import normalize_sport_type
 from .api_rate_limiter import strava_api_monitor, RateLimitExceeded  # Import to trigger initialization
 from .token_crypto import decrypt_token, encrypt_token
 
-# Strava keeps adding sport types faster than we do (e.g. Basketball,
-# Cricket, Dance, Padel, Physical Therapy, Volleyball in 2026). The
-# `choices` on Workout.sport_type are not DB-enforced, so without this
-# guard unknown values would land in the table verbatim - and a frontend
-# label lookup that expects a known type then crashes the whole page.
-_VALID_SPORT_TYPES = {key for key, _label in SPORT_TYPES}
-
-
 def _map_sport_type(strava_sport_type):
-    return strava_sport_type if strava_sport_type in _VALID_SPORT_TYPES else 'Workout'
+    # Strava's own names (AlpineSki) pass through. Legacy and watch
+    # spellings (Ski, DownhillSkiing) go through the shared alias table
+    # so a ski day is not stored as a generic Workout and dropped from
+    # the piste.
+    mapped, _matched = normalize_sport_type(strava_sport_type)
+    return mapped
 
 
 def _activity_start(activity):

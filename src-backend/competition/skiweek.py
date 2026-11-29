@@ -833,10 +833,13 @@ def build_payload(campaign, user, *, now=None, getter=None):
         for entry in SambucaEntry.objects.filter(campaign=campaign, user=user, resort_day=day)
     ]
     week_start, week_end = week_bounds(campaign, day)
+    day_board = _board_rows(campaign, day, names, rate)
+    mine_today = next((row for row in day_board if row["user_id"] == user.id), None)
     week_rows = {}
     cursor = week_start
     while cursor <= week_end:
-        for row in _board_rows(campaign, cursor, names, rate):
+        rows = day_board if cursor == day else _board_rows(campaign, cursor, names, rate)
+        for row in rows:
             bucket = week_rows.setdefault(row["user_id"], {
                 **_user_public(row["user_id"], names),
                 "punkte": 0.0,
@@ -902,6 +905,9 @@ def build_payload(campaign, user, *, now=None, getter=None):
             "sambuca_mine": sum(item["amount"] for item in mine if item["kind"] == KIND_SAMBUCA),
             "water_mine": sum(item["amount"] for item in mine if item["kind"] == KIND_WATER),
             "piste": piste_totals(campaign, day),
+            # Goal points for this resort day. Vertical can be 0 on a
+            # manual log that never sent elevation; this is the score.
+            "my_points": round(float(mine_today["punkte"]), 2) if mine_today else 0.0,
         },
         "live": {
             "resort_day": day.isoformat(),
@@ -916,7 +922,7 @@ def build_payload(campaign, user, *, now=None, getter=None):
         "wearing": wearing,
         "yesterday": yesterday,
         "board": {
-            "day": _board_rows(campaign, day, names, rate),
+            "day": day_board,
             "week": week,
         },
         "scoring": {

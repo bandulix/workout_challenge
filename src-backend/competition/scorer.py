@@ -88,6 +88,53 @@ def _calculate_points_raw(goal, workout, user, factors=None):
     return quantize_points(points * 100 * sport_factor(workout.sport_type, factors))
 
 
+def _local_calendar_day(start):
+    """Site-timezone calendar date of a workout start."""
+    if start is None:
+        return None
+    if timezone.is_aware(start):
+        return timezone.localtime(start).date()
+    return start.date()
+
+
+def competition_covers_workout(competition, start) -> bool:
+    """Whether this workout counts for the challenge.
+
+    Dates on a normal challenge are the site-timezone calendar days from
+    ``start_date`` through ``end_date``. A ski week also counts the
+    workout when it falls inside the resort-timezone window, so the first
+    hour of opening day (still the previous date in London or UTC) is not
+    saved with no points.
+    """
+    day = _local_calendar_day(start)
+    if day is not None and competition.start_date <= day <= competition.end_date:
+        return True
+    if start is None:
+        return False
+    from django.core.exceptions import ObjectDoesNotExist
+    try:
+        campaign = competition.skiweek
+    except ObjectDoesNotExist:
+        return False
+    if campaign is None or not campaign.enabled:
+        return False
+    from .skiweek import as_aware, challenge_bounds
+    window_start, window_end = challenge_bounds(campaign)
+    instant = as_aware(start)
+    return window_start <= instant < window_end
+
+
+def competitions_covering_workout(user, start):
+    """Challenges this athlete belongs to that should score ``start``."""
+    if user is None or start is None:
+        return []
+    covered = []
+    for competition in user.my_competitions.select_related("skiweek").prefetch_related("activitygoal_set"):
+        if competition_covers_workout(competition, start):
+            covered.append(competition)
+    return covered
+
+
 def _bust_stats_cache_for(user):
     """Invalidate the cached stats snapshots of every competition the
     user participates in - a logged/changed/deleted workout must show up
@@ -201,12 +248,17 @@ def trigger_workout_change(instance, new, changes):
         start_datetime = datetime.datetime.strptime(instance.start_datetime, '%Y-%m-%dT%H:%M:%SZ') if type(instance.start_datetime) is str else instance.start_datetime
         new_points = []
         new_requests = []
-        for competition in instance.user.my_competitions.filter(start_date__lte=start_datetime, end_date__gte=start_datetime).prefetch_related('activitygoal_set'):
+        for competition in competitions_covering_workout(instance.user, start_datetime):
             for goal in competition.activitygoal_set.all():
-                if _include_workout_for_goal(goal, instance):
+                if not _include_workout_for_goal(goal, instance):
+                    continue
+                try:
                     points = _calculate_points_raw(goal=goal, workout=instance, user=instance.user, factors=factors)
-                    new_points.append(Points(goal=goal, workout=instance, points_raw=points, points_capped=points))
-                    new_requests.append(RecalcRequest(user=instance.user, goal=goal, start_datetime=start_datetime))
+                except (ValueError, ZeroDivisionError, TypeError):
+                    logger.exception("Skipping goal %s while scoring workout %s", goal.pk, instance.pk)
+                    continue
+                new_points.append(Points(goal=goal, workout=instance, points_raw=points, points_capped=points))
+                new_requests.append(RecalcRequest(user=instance.user, goal=goal, start_datetime=start_datetime))
         if new_points:
             Points.objects.bulk_create(new_points)
         if new_requests:
@@ -287,16 +339,14 @@ def _resync_workout_competition_points(workout, factors=None):
     if start is None or workout.user_id is None:
         return
     factors = factors if factors is not None else get_sport_factors()
-    in_window = workout.user.my_competitions.filter(
-        start_date__lte=start, end_date__gte=start,
-    )
-    in_ids = set(in_window.values_list("pk", flat=True))
+    in_window = competitions_covering_workout(workout.user, start)
+    in_ids = {competition.pk for competition in in_window}
     for row in list(workout.points_set.filter(goal__isnull=False).select_related("goal")):
         if row.goal.competition_id not in in_ids or not _include_workout_for_goal(row.goal, workout):
             row.delete()
     new_points = []
     new_requests = []
-    for competition in in_window.prefetch_related("activitygoal_set"):
+    for competition in in_window:
         for goal in competition.activitygoal_set.all():
             if not _include_workout_for_goal(goal, workout):
                 continue

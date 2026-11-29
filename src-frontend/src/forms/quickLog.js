@@ -144,10 +144,13 @@ export default function QuickLogSheet({setModalState}) {
     const [startAt, setStartAt] = useState(() => localNow());
     const [kcal, setKcal] = useState("");
     const [distance, setDistance] = useState("");
+    const [elevation, setElevation] = useState("");
+    const [runs, setRuns] = useState("");
     const [steps, setSteps] = useState("");
     const [error, setError] = useState("");
 
     const isSteps = sport === "Steps";
+    const isSki = SKI_SPORTS.includes(sport);
     const baseGrid = recent.includes(sport) ? recent : [sport, ...recent].slice(0, 8);
     const gridSports = skiWeekOn
         ? [...SKI_SPORTS, ...baseGrid.filter((key) => !SKI_SPORTS.includes(key))].slice(0, 8)
@@ -165,6 +168,8 @@ export default function QuickLogSheet({setModalState}) {
             kcal: kcal === "" ? null : kcal,
             distance: distance === "" ? null : distance,
             steps: isSteps ? (steps === "" ? null : steps) : null,
+            elevation_m: isSki && elevation !== "" ? elevation : null,
+            runs: isSki && runs !== "" ? Number(runs) : null,
         };
         try {
             await createEntry(body).unwrap();
@@ -275,7 +280,7 @@ export default function QuickLogSheet({setModalState}) {
                     onClick={() => setMoreOpen((v) => !v)}
                     type="button"
                 >
-                    <span>More{!moreOpen && ` · ${isSteps ? "date" : "when, kcal, distance"}`}</span>
+                    <span>More{!moreOpen && ` · ${isSteps ? "date" : (isSki ? "when, vertical, runs" : "when, kcal, distance")}`}</span>
                     <ChevronDown aria-hidden="true" className={"h-4 w-4 transition " + (moreOpen ? "rotate-180" : "")}/>
                 </button>
                 {moreOpen && (
@@ -299,6 +304,18 @@ export default function QuickLogSheet({setModalState}) {
                                     Distance (km)
                                     <input className="mt-1 min-h-[44px] w-full rounded-2xl bg-white/10 px-3 text-sm text-white outline-none placeholder:text-white/30" inputMode="decimal" onChange={(e) => setDistance(e.target.value)} placeholder="Optional" value={distance}/>
                                 </label>
+                                {isSki && (
+                                    <>
+                                        <label className="text-xs text-white/60">
+                                            Vertical (m)
+                                            <input aria-label="Vertical metres" className="mt-1 min-h-[44px] w-full rounded-2xl bg-white/10 px-3 text-sm text-white outline-none placeholder:text-white/30" inputMode="numeric" onChange={(e) => setElevation(e.target.value.replace(/[^\d.]/g, ""))} placeholder="Optional" value={elevation}/>
+                                        </label>
+                                        <label className="text-xs text-white/60">
+                                            Runs
+                                            <input aria-label="Runs" className="mt-1 min-h-[44px] w-full rounded-2xl bg-white/10 px-3 text-sm text-white outline-none placeholder:text-white/30" inputMode="numeric" onChange={(e) => setRuns(e.target.value.replace(/\D/g, ""))} placeholder="Optional" value={runs}/>
+                                        </label>
+                                    </>
+                                )}
                             </>
                         )}
                     </div>
