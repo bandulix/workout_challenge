@@ -262,7 +262,7 @@ class SkiWeekMeterView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, competition_id):
-        from .breath_meter import post_meter
+        from .breath_meter import MeterError, post_meter
 
         competition = _member_competition(request, competition_id)
         campaign = _campaign_or_disabled(competition)
@@ -278,8 +278,12 @@ class SkiWeekMeterView(APIView):
                 request.data.get("verdict"),
                 request.data.get("lang"),
             )
-        except ValueError as exc:
-            code = str(exc)
-            status = 400 if code != "no coach" else 409
-            return Response({"detail": "That reading could not be shared.", "code": code}, status=status)
+        except MeterError as exc:
+            if exc.code == "no coach":
+                return Response({"detail": "That reading could not be shared.", "code": "no coach"}, status=409)
+            if exc.code == "banned":
+                return Response({"detail": "That reading could not be shared.", "code": "banned"}, status=400)
+            if exc.code == "bad reading":
+                return Response({"detail": "That reading could not be shared.", "code": "bad reading"}, status=400)
+            return Response({"detail": "That reading could not be shared.", "code": "unknown verdict"}, status=400)
         return Response({"id": message.id}, status=201)

@@ -41,23 +41,31 @@ _BANNED = (
 )
 
 
+class MeterError(ValueError):
+    """A refusal the API can name without returning the exception text."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
 def compose_meter_post(name, reading, verdict_id, lang):
     """Server-built feed line. The client cannot supply the words."""
     language = "de" if str(lang or "").lower().startswith("de") else "en"
     lines = VERDICTS.get(verdict_id)
     if lines is None:
-        raise ValueError("unknown verdict")
+        raise MeterError("unknown verdict")
     try:
         value = round(float(reading), 2)
     except (TypeError, ValueError):
-        raise ValueError("bad reading")
+        raise MeterError("bad reading")
     if value < 0.05 or value > 3.5:
-        raise ValueError("bad reading")
+        raise MeterError("bad reading")
     who = (name or "Someone").strip() or "Someone"
     text = f"{who} · {value:.2f}‰ · {lines[language]}\n{DISCLAIMER[language]}"
     lowered = text.lower()
     if any(phrase in lowered for phrase in _BANNED):
-        raise ValueError("banned")
+        raise MeterError("banned")
     return text
 
 
@@ -67,7 +75,7 @@ def post_meter(campaign, user, reading, verdict_id, lang):
 
     config = DrillInstructorConfig.objects.filter(competition_id=campaign.competition_id).first()
     if config is None:
-        raise ValueError("no coach")
+        raise MeterError("no coach")
     name = user.first_name or user.username or "Someone"
     body = compose_meter_post(name, reading, verdict_id, lang)
     message = DrillInstructorMessage(
