@@ -335,6 +335,8 @@ _OW_FIELD_ALIASES = {
     "activityType": "type",
     "caloriesKcal": "calories_kcal",
     "distanceMeters": "distance_meters",
+    "elevationGainMeters": "elevation_gain_meters",
+    "altitudeGain": "altitude_gain",
     "avgHeartRateBpm": "avg_heart_rate_bpm",
     "avgPaceSecPerKm": "avg_pace_sec_per_km",
     "workoutId": "id",
@@ -403,10 +405,11 @@ def workout_to_props(user, ow_workout: dict) -> dict | None:
     avg_hr = _ow_pick(ow_workout, "avg_heart_rate_bpm", "avg_hr", "average_heart_rate")
 
     from workouts.metrics import optional_activity_metrics
+    sport = map_health_sport_type(ow_workout.get("type"))
     props = {
         "user": user,
         "health_id": str(health_id),
-        "sport_type": map_health_sport_type(ow_workout.get("type")),
+        "sport_type": sport,
         "start_datetime": start_dt,
         "duration": datetime.timedelta(seconds=int(duration_s)),
         "distance": distance_km_from_ow(ow_workout, duration_s),
@@ -414,7 +417,141 @@ def workout_to_props(user, ow_workout: dict) -> dict | None:
         "intensity_category": _estimate_intensity(avg_hr, kcal, int(duration_s)),
     }
     props.update(optional_activity_metrics(ow_workout))
+    # Fill only what the shared key scan missed (values[], ski count, laps).
+    for key, value in _samsung_piste(ow_workout, sport).items():
+        props.setdefault(key, value)
     return props
+
+
+# Garmin reaches this app through Health Connect, often after Samsung
+# Health has displayed the same session. Garmin's export includes
+# Elevation Gained and does not include laps, routes, or a ski-run count.
+# The Open Wearables Health Connect reader (SDK 0.9.0) does not load
+# ElevationGainedRecord, so the metres are frequently absent from the
+# payload. When a figure is present (elevation_gain_meters, altitudeGain,
+# or a values[] row) it is kept. Runs are taken only from a small ski
+# count or from two or more laps/segments.
+_SKI_SPORTS = {"AlpineSki", "Snowboard", "BackcountrySki", "NordicSki", "Snowshoe"}
+_RUN_COUNT_TYPES = ("run", "rep", "descent", "lap", "ski")
+
+
+def _samsung_piste(ow_workout: dict, sport: str) -> dict:
+    """Elevation and, when Samsung actually sent them, ski runs."""
+    out = {}
+    elevation = _elevation_metres(ow_workout)
+    # A ski day often cares about the descent. Use it only when ascent
+    # was not sent. A GPS route is the last resort, and only for ski.
+    if elevation is None and sport in _SKI_SPORTS:
+        elevation = _descent_metres(ow_workout)
+    if elevation is None and sport in _SKI_SPORTS:
+        elevation = _gain_from_route(ow_workout)
+    if elevation is not None and 0 <= elevation <= 20000:
+        out["elevation_m"] = round(elevation, 1)
+    if sport not in _SKI_SPORTS:
+        return out
+    runs = _ski_runs(ow_workout)
+    if runs is not None and 0 <= runs <= 400:
+        out["runs"] = runs
+    return out
+
+
+def _named_metres(ow_workout: dict, keys, value_types):
+    for key in keys:
+        number = _as_float(ow_workout.get(key))
+        if number is not None:
+            return number
+    entry = _values_entry(ow_workout, value_types)
+    if entry is not None:
+        return _as_float(entry.get("value"))
+    return None
+
+
+def _elevation_metres(ow_workout: dict):
+    """Ascent. Garmin writes this to Health Connect as ElevationGainedRecord.
+    Open Wearables republishes a figure the phone actually uploaded as
+    ``elevation_gain_meters`` or a ``values[]`` row typed ``altitudeGain``.
+    """
+    return _named_metres(
+        ow_workout,
+        (
+            "elevation_gain_meters",
+            "altitude_gain",
+            "altitudeGain",
+            "total_elevation_gain",
+            "elevation_gain",
+        ),
+        (
+            "elevation_gain",
+            "elevation_gain_meters",
+            "altitude_gain",
+            "altitudeGain",
+            "total_elevation_gain",
+        ),
+    )
+
+
+def _descent_metres(ow_workout: dict):
+    """Samsung session altitudeLoss. Health Connect has no descent record,
+    and Garmin's Health Connect export lists elevation gained only.
+    """
+    return _named_metres(
+        ow_workout,
+        ("altitude_loss", "altitudeLoss", "elevation_loss", "total_elevation_loss"),
+        ("altitude_loss", "altitudeLoss", "elevation_loss", "total_elevation_loss"),
+    )
+
+
+def _gain_from_route(ow_workout: dict):
+    """Sum of climbs along a route. Garmin does not write the route to
+    Health Connect, so this stays empty on that hop.
+    """
+    route = ow_workout.get("route")
+    if not isinstance(route, list) or len(route) < 3:
+        return None
+    altitudes = []
+    for point in route:
+        if not isinstance(point, dict):
+            continue
+        altitude = None
+        for key in ("altitudeM", "altitude_m", "altitude", "alt"):
+            altitude = _as_float(point.get(key))
+            if altitude is not None:
+                break
+        if altitude is not None:
+            altitudes.append(altitude)
+    if len(altitudes) < 3:
+        return None
+    climbed = 0.0
+    for previous, nxt in zip(altitudes, altitudes[1:]):
+        if nxt > previous:
+            climbed += nxt - previous
+    return climbed if climbed > 0 else None
+
+
+def _ski_runs(ow_workout: dict):
+    count = _as_float(ow_workout.get("count"))
+    count_type = str(ow_workout.get("countType") or ow_workout.get("count_type") or "").lower()
+    if count is not None and count == int(count):
+        named = any(token in count_type for token in _RUN_COUNT_TYPES)
+        # A missing type with a small count is how a Galaxy Watch ski
+        # session reports descents. A step total is thousands and is ignored.
+        if named or (not count_type and count <= 80):
+            return int(count)
+    laps = []
+    for key in ("segments", "laps"):
+        rows = ow_workout.get(key)
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            kind = str(row.get("kind") or row.get("type") or "lap").lower()
+            if kind in ("lap", "run", "descent", "segment"):
+                laps.append(row)
+    # One lap is the session itself, not a descent count.
+    if len(laps) >= 2:
+        return len(laps)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -459,6 +596,9 @@ def _fetch_workouts(health_user_id: str, since: datetime.datetime) -> list:
             "start_date": _ow_dt_param(since),
             "end_date": _ow_dt_param(until),
             "limit": 100,
+            # Laps/segments are omitted unless asked for. Samsung Health
+            # does not fill them; Health Connect sessions sometimes do.
+            "include": "segments",
         }
         if cursor:
             params["cursor"] = cursor

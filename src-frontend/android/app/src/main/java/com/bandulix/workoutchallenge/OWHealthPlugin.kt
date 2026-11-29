@@ -31,6 +31,11 @@ class OWHealthPlugin : Plugin() {
     private val healthTypes = listOf(
         "steps", "heartRate", "workout", "activeEnergy", "sleep",
         "distanceWalkingRunning", "distanceCycling",
+        // Garmin writes ElevationGainedRecord into Health Connect.
+        // SDK 0.9.0's Health Connect reader ignores this type and does
+        // not attach it to the workout. Listed so a newer SDK can pick
+        // it up without another app change.
+        "elevationGained",
     )
 
     // Requested only after the athlete opts in to readiness. Sleep is
@@ -80,10 +85,12 @@ class OWHealthPlugin : Plugin() {
 
     private fun sdk(): OpenWearablesHealthSDK = OpenWearablesHealthSDK.getInstance()
 
-    // WorkManager's HealthSyncWorker defaults to Samsung Health when no
-    // provider is stored. Always pin Google so a restore after process
-    // death does not silently read the wrong store.
-    private fun ensureGoogleProvider() {
+    // Garmin Connect writes ski sessions and ElevationGainedRecord into
+    // Health Connect, not into the Samsung Health SDK store. Samsung
+    // Health then displays whatever it read back. Stay on Health Connect
+    // so those sessions keep arriving. This SDK still does not copy
+    // ElevationGainedRecord onto the workout (see healthTypes).
+    private fun ensureActivityProvider() {
         if (!sdk().setProvider("google")) {
             Log.w(TAG, "Health Connect is not available on this device")
         }
@@ -116,7 +123,7 @@ class OWHealthPlugin : Plugin() {
             return
         }
         sdk().configure(host = host)
-        ensureGoogleProvider()
+        ensureActivityProvider()
         call.resolve()
     }
 
@@ -142,10 +149,7 @@ class OWHealthPlugin : Plugin() {
 
     @PluginMethod
     fun requestHealthAuthorization(call: PluginCall) {
-        if (!sdk().setProvider("google")) {
-            call.reject("Health Connect is not available on this device")
-            return
-        }
+        ensureActivityProvider()
         // The permission dialog needs the current Activity as context.
         sdk().setActivity(activity)
         requestNotificationPermission()
@@ -164,10 +168,7 @@ class OWHealthPlugin : Plugin() {
 
     @PluginMethod
     fun requestRecoveryAuthorization(call: PluginCall) {
-        if (!sdk().setProvider("google")) {
-            call.reject("Health Connect is not available on this device")
-            return
-        }
+        ensureActivityProvider()
         sdk().setActivity(activity)
         pluginScope.launch {
             try {
@@ -190,7 +191,7 @@ class OWHealthPlugin : Plugin() {
     @PluginMethod
     fun startSync(call: PluginCall) {
         val daysBack = clampedDaysBack(call)
-        ensureGoogleProvider()
+        ensureActivityProvider()
         requestNotificationPermission()
         pluginScope.launch {
             try {
@@ -213,7 +214,7 @@ class OWHealthPlugin : Plugin() {
     @PluginMethod
     fun syncNow(call: PluginCall) {
         val daysBack = clampedDaysBack(call)
-        ensureGoogleProvider()
+        ensureActivityProvider()
         requestNotificationPermission()
         pluginScope.launch {
             try {
