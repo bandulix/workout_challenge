@@ -71,6 +71,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Garmin writes elevation gained into Health Connect. The Open
+         Wearables SDK 0.9.0 reader does not request this yet; declared
+         so the record can be read when that reader does. -->
+    <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
     <!-- SDK WorkManager sync is a health foreground service; Android 13+
          hides the notification (and often the worker) without this. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
