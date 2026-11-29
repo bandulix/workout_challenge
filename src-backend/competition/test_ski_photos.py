@@ -326,3 +326,79 @@ class SkiPhotoTests(TestCase):
         bodies = [row["body"] for row in response.json()["results"]]
         self.assertIn("Still here.", bodies)
         self.assertNotIn("BOOM", bodies)
+
+    def test_oversized_upload_is_refused_and_heic_is_stored_as_jpeg(self):
+        from io import BytesIO
+
+        from PIL import Image
+        from pillow_heif import register_heif_opener
+
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        url = f"/api/competition/{self.competition.id}/skiweek/cards/"
+        huge = SimpleUploadedFile("big.jpg", b"\xff" * (5 * 1024 * 1024 + 1), content_type="image/jpeg")
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            too_big = client.post(url, {"kind": "hut", "image": huge}, format="multipart")
+        self.assertEqual(too_big.status_code, 400)
+        self.assertEqual(too_big.json()["code"], "bad_image")
+        self.assertEqual(SkiPhotoCard.objects.count(), 0)
+
+        register_heif_opener()
+        buf = BytesIO()
+        Image.new("RGB", (16, 16), (12, 80, 140)).save(buf, format="HEIF")
+        heic = SimpleUploadedFile("iphone.heic", buf.getvalue(), content_type="image/heic")
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            saved = client.post(url, {"kind": "hut", "image": heic}, format="multipart")
+        self.assertEqual(saved.status_code, 201, saved.content)
+        card = SkiPhotoCard.objects.get()
+        self.assertTrue(card.source.name.lower().endswith(".jpg"))
+        self.assertGreater(card.source.size, 0)
+
+    def test_apres_split_and_a_timed_out_edit_still_render_in_the_feed(self):
+        from .ski_photos import apply_live_edit
+
+        client = APIClient()
+        client.force_authenticate(self.lena)
+        url = f"/api/competition/{self.competition.id}/skiweek/cards/"
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            split = client.post(
+                url,
+                {"kind": "split", "image": _file("slope.jpg"), "image_b": _file("evening.jpg")},
+                format="multipart",
+            )
+            hut = client.post(url, {"kind": "hut", "image": _file("hut.jpg")}, format="multipart")
+        self.assertEqual(split.status_code, 201, split.content)
+        self.assertEqual(hut.status_code, 201, hut.content)
+        self.assertEqual(split.json()["cards"]["split"]["user_id"], self.lena.id)
+        self.assertTrue(split.json()["cards"]["split"]["fallback"])
+        card = SkiPhotoCard.objects.get(kind="hut")
+        with mock.patch("competition.ski_photos._render", side_effect=TimeoutError("image edit timed out")):
+            apply_live_edit(card.id)
+        card.refresh_from_db()
+        self.assertTrue(card.fallback)
+        self.assertFalse(card.result)
+        feed = client.get(f"/api/drill-instructor/message/?competition={self.competition.id}&limit=15")
+        self.assertEqual(feed.status_code, 200)
+        ski = [row for row in feed.json()["results"] if row["kind"] == "skiweek"]
+        self.assertEqual(len(ski), 1)
+        self.assertIn("Zermatt", ski[0]["body"])
+        self.assertIsNone(ski[0]["workout"])
+        self.assertEqual(ski[0]["replies"], [])
+
+    def test_missing_ai_key_keeps_the_original_and_does_not_call_the_model(self):
+        from django.test import override_settings
+
+        from .ski_photos import apply_live_edit
+
+        with mock.patch("competition.tasks.finish_ski_card.delay"):
+            card = create_card(self.campaign, "hut", [self.lena], [_file("hut.jpg")], day=self.day)
+        with override_settings(OPENAI_API_KEY="", LLM_IMAGE_API_KEY="", LLM_IMAGE_BASE_URL="", LLM_IMAGE_MODEL=""), \
+                mock.patch("drill_instructor.llm_client.generate_roast_image", side_effect=AssertionError("model called")):
+            apply_live_edit(card.id)
+        card.refresh_from_db()
+        self.assertTrue(card.fallback)
+        self.assertFalse(card.result)
+        self.assertIn("Zermatt", card.body)
+        message = DrillInstructorMessage.objects.get(pk=card.message_id)
+        self.assertEqual(message.kind, DrillInstructorMessage.KIND_SKIWEEK)
+        self.assertIn("Zermatt", message.body)

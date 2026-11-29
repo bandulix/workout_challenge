@@ -938,7 +938,7 @@ function PhotoMessage({message, persona, canReply, defaultOpen, now}) {
 }
 
 
-function AnnouncementPost({message, persona, canReply, defaultOpen}) {
+export function AnnouncementPost({message, persona, canReply, defaultOpen}) {
     const kind = KIND_LABEL[message.kind] || "Coach";
     const coachBody = cleanBody(message.body);
     const {src} = useProtectedImage(message.image, "card");
