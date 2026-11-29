@@ -55,25 +55,41 @@ describe("Sambuca desk", () => {
         expect(screen.queryByText("Lena")).toBeNull();
     });
 
-    it("keeps the board and the good photo when one card cannot render", () => {
-        const error = console.error;
-        console.error = () => {};
-        try {
-            render(<ApresBoard skiweek={{
-                ...skiweek,
-                cards: {
-                    huts: [
-                        {id: 1, body: {bad: true}, image: null},
-                        {id: 2, body: "The hut is warm.", image: null},
-                    ],
-                },
-            }}/>);
-            expect(screen.getByText("The hut is warm.")).toBeTruthy();
-            expect(screen.getByText("Lena")).toBeTruthy();
-            expect(screen.getByText(/couldn't be shown/i)).toBeTruthy();
-        } finally {
-            console.error = error;
-        }
+    it("keeps the board when one après caption is not text", () => {
+        render(<ApresBoard skiweek={{
+            ...skiweek,
+            cards: {
+                huts: [
+                    {id: 1, body: {bad: true}, image: null, fallback: true},
+                    {id: 2, body: "The hut is warm.", image: null},
+                ],
+            },
+        }}/>);
+        expect(screen.getByText("The hut is warm.")).toBeTruthy();
+        expect(screen.getByText("Lena")).toBeTruthy();
+        expect(screen.getByText("The coach kept your photo.")).toBeTruthy();
+        expect(screen.queryByText("[object Object]")).toBeNull();
+    });
+
+    it("does not start a second hut photo while the first is still saving", async () => {
+        let release;
+        const pending = new Promise((resolve) => { release = resolve; });
+        const onUpload = vi.fn(() => pending);
+        const {act} = await import("@testing-library/react");
+        render(<ApresBoard skiweek={skiweek} onUpload={onUpload}/>);
+        const hut = screen.getByLabelText("Hut magic");
+        const file = new File(["jpeg"], "evening.jpg", {type: "image/jpeg"});
+        await act(async () => {
+            fireEvent.change(hut, {target: {files: [file]}});
+        });
+        await act(async () => {
+            fireEvent.change(hut, {target: {files: [file]}});
+        });
+        expect(onUpload).toHaveBeenCalledTimes(1);
+        expect(onUpload).toHaveBeenCalledWith("hut", [file]);
+        expect(hut.accept).toContain(".heic");
+        expect(hut.disabled).toBe(true);
+        await act(async () => { release(); });
     });
 
     it("names every athlete who shares the crown", () => {

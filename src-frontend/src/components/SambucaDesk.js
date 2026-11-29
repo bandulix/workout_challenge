@@ -1,8 +1,9 @@
-import React, {useState} from "react";
+import {useRef, useState} from "react";
 import {Camera, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
 import {shareText} from "../utils/skiweek";
 import {skiLocale, skiT} from "../utils/skiI18n";
 import {useProtectedImage} from "../utils/protectedMedia";
+import {displayCoachText} from "../utils/coachText";
 import {Isolate} from "../utils/miscellaneous";
 
 const PILLS = [
@@ -71,14 +72,15 @@ function shareCard(title, text) {
 function SkiFrame({card, lang, label, onShare}) {
     const {src} = useProtectedImage(card?.image || null, "card");
     if (!card) return null;
+    const caption = displayCoachText(card.body);
     return (
         <figure className="ski-frame">
             {src && <img src={src} alt={label}/>}
             <figcaption>
-                <p>{card.body}</p>
+                {caption ? <p>{caption}</p> : null}
                 {card.fallback && <p className="ski-meta">{skiT(lang, "photoReady")}</p>}
                 {onShare && (
-                    <button type="button" className="ski-share" onClick={() => onShare(card.body || label)}>
+                    <button type="button" className="ski-share" onClick={() => onShare(caption || label)}>
                         <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
                     </button>
                 )}
@@ -87,14 +89,17 @@ function SkiFrame({card, lang, label, onShare}) {
     );
 }
 
-function PhotoPick({label, ready, onFile, icon}) {
+function PhotoPick({label, ready, onFile, icon, disabled}) {
     return (
-        <label className={"ski-pick" + (ready ? " is-ready" : "")}>
+        <label className={"ski-pick" + (ready ? " is-ready" : "")} aria-disabled={disabled || undefined}>
             {icon}
             <span>{ready ? `${label} · ${ready}` : label}</span>
-            <input type="file" accept="image/*" className="sr-only" onChange={(event) => {
+            <input type="file" accept="image/*,.heic,.heif" className="sr-only" disabled={disabled}
+                   aria-label={label}
+                   onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) onFile(file);
+                event.target.value = "";
+                if (file && !disabled) onFile(file);
             }}/>
         </label>
     );
@@ -103,9 +108,22 @@ function PhotoPick({label, ready, onFile, icon}) {
 export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
     const [slope, setSlope] = useState(null);
     const [evening, setEvening] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const pending = useRef(false);
     const cards = skiweek?.cards || {};
     const huts = Array.isArray(cards.huts) ? cards.huts : [];
     const ready = skiT(lang, "ready");
+    async function send(kind, files) {
+        if (pending.current || !onUpload) return;
+        pending.current = true;
+        setBusy(true);
+        try {
+            await onUpload(kind, files);
+        } finally {
+            pending.current = false;
+            setBusy(false);
+        }
+    }
     return (
         <div className="ski-photos">
             <p className="ski-kicker">{skiT(lang, "hutTitle")}</p>
@@ -117,8 +135,8 @@ export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
                 </Isolate>
             ))}
             {onUpload && (
-                <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>}
-                           onFile={(file) => onUpload("hut", [file])}/>
+                <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>} disabled={busy}
+                           onFile={(file) => send("hut", [file])}/>
             )}
             <p className="ski-kicker">{skiT(lang, "splitTitle")}</p>
             <p className="ski-meta">{skiT(lang, "splitHint")}</p>
@@ -129,14 +147,16 @@ export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
             {onUpload && (
                 <div className="ski-picks">
                     <PhotoPick label={skiT(lang, "slopePhoto")} ready={slope ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                               disabled={busy}
                                onFile={(file) => {
                                    setSlope(file);
-                                   if (evening) onUpload("split", [file, evening]);
+                                   if (evening) send("split", [file, evening]);
                                }}/>
                     <PhotoPick label={skiT(lang, "eveningPhoto")} ready={evening ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                               disabled={busy}
                                onFile={(file) => {
                                    setEvening(file);
-                                   if (slope) onUpload("split", [slope, file]);
+                                   if (slope) send("split", [slope, file]);
                                }}/>
                 </div>
             )}

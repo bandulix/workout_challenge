@@ -21,7 +21,8 @@ import {
 } from "../forms/basicComponents";
 import {ErrorBoxSection, Isolate, PageWrapper} from "../utils/miscellaneous";
 import {errText} from "../utils/errors";
-import {buildSkiCardForm} from "../utils/skiUpload";
+import {buildSkiCardForm, skiCardError} from "../utils/skiUpload";
+import {isAcceptablePhoto} from "../utils/nativeCamera";
 import {EmptyState, PaneHead, paneCardClass} from "../components/uiBits";
 import {useDispatch} from "react-redux";
 import {teamsApi} from "../utils/reducers/teamsSlice";
@@ -618,11 +619,21 @@ export default function Competition() {
     const [logSip] = useLogSkiSipMutation();
     const [undoSip] = useUndoSkiSipMutation();
     const [postCard] = usePostSkiCardMutation();
+    const skiUploadLock = useRef(false);
     // Ski-week labels follow the app UI, which is English. The coach's
     // generated line is the only string that uses the persona language.
     const skiLang = "en";
     async function uploadCard(kind, files) {
+        // HEIC compression can take a few seconds. A second tap must not
+        // start another postcard for the same resort day.
+        if (skiUploadLock.current) return;
+        skiUploadLock.current = true;
         try {
+            if (!files?.length || files.some((file) => !isAcceptablePhoto(file))) {
+                const error = new Error("Please pick a photo (JPEG, PNG, WebP, GIF or HEIC).");
+                error.code = "bad_type";
+                throw error;
+            }
             const body = await buildSkiCardForm(kind, files);
             await postCard({id, body}).unwrap();
             // The hut card also lands in the coach thread. That cache is
@@ -630,10 +641,9 @@ export default function Competition() {
             // not pull it in on its own.
             dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
         } catch (err) {
-            const message = err?.code === "too_large" || err?.code === "need_photo"
-                ? err.message
-                : errText(err, "That photo could not be saved. The rest of the challenge is still here.");
-            toast.error(message);
+            toast.error(skiCardError(err));
+        } finally {
+            skiUploadLock.current = false;
         }
     }
     async function addSambuca(amount, confirm = false) {
