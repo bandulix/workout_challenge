@@ -1,6 +1,6 @@
 import {useNavigationType, useParams, useSearchParams} from 'react-router-dom';
 import React, {useEffect, useMemo, useRef, useState} from "react";
-import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
+import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
 import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
@@ -617,6 +617,7 @@ export default function Competition() {
     const [logSip] = useLogSkiSipMutation();
     const [undoSip] = useUndoSkiSipMutation();
     const [postCard] = usePostSkiCardMutation();
+    const [postMeter] = usePostSkiMeterMutation();
     const skiUploadLock = useRef(false);
     // Ski-week labels follow the app UI, which is English. The coach's
     // generated line is the only string that uses the persona language.
@@ -647,6 +648,12 @@ export default function Competition() {
     function addSambuca(amount, confirm = false) {
         return logSip({id, amount, kind: "sambuca", confirm}).unwrap().then((result) => {
             dispatch(statsApi.util.invalidateTags(["Stats"]));
+            return result;
+        });
+    }
+    function shareMeter(payload) {
+        return postMeter({id, ...payload}).unwrap().then((result) => {
+            dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
             return result;
         });
     }
@@ -775,6 +782,7 @@ export default function Competition() {
                         variant={skiweek.phase === "live" ? "live" : "hero"}
                         onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
                         onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
+                        onShareMeter={shareMeter}
                     />
                     )}
                     {skiweek.yesterday && (
@@ -812,7 +820,7 @@ export default function Competition() {
                     const trailPane = <div>{trailPanel}</div>;
                     const apresPane = (
                         <Isolate>
-                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca}/>
+                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca} onShareMeter={shareMeter}/>
                         </Isolate>
                     );
                     const boardPane = (
@@ -868,6 +876,7 @@ export default function Competition() {
                                                     variant={skiweek.phase === "live" ? "live" : "hero"}
                                                     onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
                                                     onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
+                                                    onShareMeter={shareMeter}
                                                 />
                                             )}
                                             {skiweek.yesterday && (

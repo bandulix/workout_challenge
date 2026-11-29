@@ -254,3 +254,32 @@ class SkiWeekCardImageView(APIView):
         except Exception:
             logger.warning("Ski card image %s could not be served", card_id, exc_info=True)
             return empty_picture_response()
+
+
+class SkiWeekMeterView(APIView):
+    """Share a joke après-meter line. The body is text only. No audio."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, competition_id):
+        from .breath_meter import post_meter
+
+        competition = _member_competition(request, competition_id)
+        campaign = _campaign_or_disabled(competition)
+        if campaign is None:
+            return Response({"detail": "This challenge has no ski week."}, status=404)
+        if _limited(request.user.id, "meter", 8, 3600):
+            return Response({"detail": "Enough readings for now.", "code": "rate"}, status=429)
+        try:
+            message = post_meter(
+                campaign,
+                request.user,
+                request.data.get("reading"),
+                request.data.get("verdict"),
+                request.data.get("lang"),
+            )
+        except ValueError as exc:
+            code = str(exc)
+            status = 400 if code != "no coach" else 409
+            return Response({"detail": "That reading could not be shared.", "code": code}, status=status)
+        return Response({"id": message.id}, status=201)
