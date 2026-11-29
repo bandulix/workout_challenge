@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen} from "@testing-library/react";
-import {ApresBoard, ChampReveal, SambucaSheet} from "./SambucaDesk";
+import {ApresBoard, ChampReveal, SambucaCounter, SambucaSheet} from "./SambucaDesk";
 
 afterEach(cleanup);
 
@@ -32,6 +32,42 @@ const skiweek = {
 };
 
 describe("Sambuca desk", () => {
+    it("adds one sambuca on a single tap and ignores a double tap", async () => {
+        const onAdd = vi.fn(() => Promise.resolve());
+        const {act} = await import("@testing-library/react");
+        render(<SambucaCounter count={3} pointsEach={5} onAdd={onAdd} onUndo={vi.fn()}/>);
+        expect(screen.getByText("3")).toBeTruthy();
+        expect(screen.getByText("5 pts")).toBeTruthy();
+        const plus = screen.getByRole("button", {name: "Add one"});
+        await act(async () => {
+            plus.click();
+            plus.click();
+        });
+        expect(onAdd).toHaveBeenCalledTimes(1);
+        expect(onAdd).toHaveBeenCalledWith(1, false);
+        expect(screen.getByText("4")).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toBe("Added");
+    });
+
+    it("undoes the last tap and asks for a second tap at the server limit", async () => {
+        const onUndo = vi.fn(() => Promise.resolve());
+        const onAdd = vi.fn()
+            .mockRejectedValueOnce({status: 409, data: {code: "confirm_sambuca"}})
+            .mockResolvedValueOnce(undefined);
+        const {act} = await import("@testing-library/react");
+        render(<SambucaCounter count={7} onAdd={onAdd} onUndo={onUndo}/>);
+        const plus = screen.getByRole("button", {name: "Add one"});
+        await act(async () => { plus.click(); });
+        expect(screen.getByText("7")).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toMatch(/Tap \+1 again/);
+        await act(async () => { plus.click(); });
+        expect(onAdd).toHaveBeenLastCalledWith(1, true);
+        expect(screen.getByText("8")).toBeTruthy();
+        await act(async () => { screen.getByRole("button", {name: "Undo last"}).click(); });
+        expect(onUndo).toHaveBeenCalledTimes(1);
+        expect(screen.getByText("7")).toBeTruthy();
+    });
+
     it("adds from the quick buttons and undoes the last entry", () => {
         const onAdd = vi.fn();
         const onUndo = vi.fn();

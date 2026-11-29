@@ -3,6 +3,7 @@ import {Share2} from "lucide-react";
 import PersonaAvatar from "./PersonaAvatar";
 import ProfileAvatar from "./ProfileAvatar";
 import {toast} from "../utils/toasts";
+import {SambucaCounter} from "./SambucaDesk";
 import {
     countdownParts,
     freshSnowCm,
@@ -147,7 +148,7 @@ async function shareCountdown(skiweek, now) {
     }
 }
 
-export default function SkiWeekHome({skiweek, participants, variant = "hero", now: pinnedNow, onAddOne}) {
+export default function SkiWeekHome({skiweek, participants, variant = "hero", now: pinnedNow, onAddOne, onUndoOne}) {
     const now = useNow(pinnedNow);
     if (!skiweek?.enabled) return null;
     const phase = visiblePhase(skiweek, now);
@@ -209,7 +210,13 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                     <p className="ski-lead">{skiT(lang, "sambucaLead")} · {lead.username} · {lead.count}{skiweek.live?.tied ? ` · ${skiT(lang, "shared")}` : ""}</p>
                 )}
                 {onAddOne && (
-                    <button type="button" className="ski-share ski-plus" onClick={onAddOne}>+1</button>
+                    <SambucaCounter
+                        count={skiweek.today?.sambuca_mine || 0}
+                        pointsEach={skiweek.points_per_sambuca}
+                        onAdd={onAddOne}
+                        onUndo={onUndoOne}
+                        lang={lang}
+                    />
                 )}
             </section>
         );

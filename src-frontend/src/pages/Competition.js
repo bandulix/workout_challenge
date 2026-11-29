@@ -3,7 +3,7 @@ import React, {useEffect, useMemo, useRef, useState} from "react";
 import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
-import {ApresBoard, ChampReveal, SambucaSheet, SkiFinale} from "../components/SambucaDesk";
+import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
 import {
     Trophy,
     UsersRound,
@@ -28,7 +28,6 @@ import {useDispatch} from "react-redux";
 import {teamsApi} from "../utils/reducers/teamsSlice";
 import {drillInstructorApi, messageResults, useGetDrillMessagesQuery} from "../utils/reducers/drillInstructorSlice";
 import {clearBodyScrollLock} from "../utils/overlay";
-import {confirmAction} from "../utils/dialogs";
 import ProfileAvatar from "../components/ProfileAvatar";
 import ExpeditionPanel, {ExpeditionTeaser} from "../components/ExpeditionPanel";
 import AthleteCard from "../components/AthleteCard";
@@ -606,12 +605,11 @@ export default function Competition() {
     const hasSki = Boolean(skiweek?.enabled && skiweek.phase !== "prestart");
     const tabs = useMemo(() => challengeTabs(hasTrail, hasSki), [hasTrail, hasSki]);
     const tab = tabs.some((item) => item.id === tabParam) ? tabParam : "feed";
-    const [sambucaOpen, setSambucaOpen] = useState(false);
     const [crownOpen, setCrownOpen] = useState(false);
     useEffect(() => {
-        document.body.classList.toggle("wc-hide-dock", sambucaOpen || crownOpen);
+        document.body.classList.toggle("wc-hide-dock", crownOpen);
         return () => document.body.classList.remove("wc-hide-dock");
-    }, [sambucaOpen, crownOpen]);
+    }, [crownOpen]);
     useEffect(() => {
         document.body.classList.toggle("wc-ski", Boolean(skiweek?.enabled));
         return () => document.body.classList.remove("wc-ski");
@@ -646,15 +644,17 @@ export default function Competition() {
             skiUploadLock.current = false;
         }
     }
-    async function addSambuca(amount, confirm = false) {
-        try {
-            await logSip({id, amount, kind: "sambuca", confirm}).unwrap();
-        } catch (err) {
-            if (err?.status === 409 && err?.data?.code === "confirm_sambuca" && !confirm) {
-                const ok = await confirmAction("That's a high count for one resort day. Save it only if it's right.");
-                if (ok) await addSambuca(amount, true);
-            }
-        }
+    function addSambuca(amount, confirm = false) {
+        return logSip({id, amount, kind: "sambuca", confirm}).unwrap().then((result) => {
+            dispatch(statsApi.util.invalidateTags(["Stats"]));
+            return result;
+        });
+    }
+    function undoSambuca() {
+        return undoSip({id, kind: "sambuca"}).unwrap().then((result) => {
+            dispatch(statsApi.util.invalidateTags(["Stats"]));
+            return result;
+        });
     }
     // Stats stay skipped on Feed for first paint. A swipe mounts Board
     // before ?tab= changes, so peek starts the query during the gesture.
@@ -773,7 +773,8 @@ export default function Competition() {
                         skiweek={skiweek}
                         participants={competition?.user_info}
                         variant={skiweek.phase === "live" ? "live" : "hero"}
-                        onAddOne={skiweek.phase === "live" ? () => setSambucaOpen(true) : undefined}
+                        onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
+                        onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
                     />
                     )}
                     {skiweek.yesterday && (
@@ -811,7 +812,7 @@ export default function Competition() {
                     const trailPane = <div>{trailPanel}</div>;
                     const apresPane = (
                         <Isolate>
-                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard}/>
+                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca}/>
                         </Isolate>
                     );
                     const boardPane = (
@@ -865,7 +866,8 @@ export default function Competition() {
                                                     skiweek={skiweek}
                                                     participants={competition?.user_info}
                                                     variant={skiweek.phase === "live" ? "live" : "hero"}
-                                                    onAddOne={skiweek.phase === "live" ? () => setSambucaOpen(true) : undefined}
+                                                    onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
+                                                    onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
                                                 />
                                             )}
                                             {skiweek.yesterday && (
@@ -900,17 +902,6 @@ export default function Competition() {
                     );
                 })()}
             </div>
-            {sambucaOpen && skiweek?.enabled && (
-                <Isolate fallback={null}>
-                <SambucaSheet
-                    skiweek={skiweek}
-                    lang={skiLang}
-                    onClose={() => setSambucaOpen(false)}
-                    onAdd={(amount) => addSambuca(amount)}
-                    onUndo={() => undoSip({id, kind: "sambuca"})}
-                />
-                </Isolate>
-            )}
             {crownOpen && skiweek?.enabled && (
                 <Isolate fallback={null}>
                 <ChampReveal skiweek={skiweek} lang={skiLang} onClose={() => setCrownOpen(false)} onSelfie={(file) => uploadCard("coronation", [file])}/>
