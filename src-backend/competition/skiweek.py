@@ -104,8 +104,9 @@ def _names(user_ids):
 
 def daily_amounts(campaign, day, kind):
     from .models import SambucaEntry
+    from .yellow_card import countable_sips
     rows = (
-        SambucaEntry.objects.filter(campaign=campaign, resort_day=day, kind=kind)
+        countable_sips(SambucaEntry.objects.filter(campaign=campaign, resort_day=day, kind=kind))
         .values("user_id")
         .annotate(total=Sum("amount"))
         .order_by("-total", "user_id")
@@ -261,7 +262,8 @@ def sambuca_points_by_user(competition_id, *, day_from=None, day_to=None):
     campaign = enabled_campaign(competition_id)
     if campaign is None:
         return None
-    qs = SambucaEntry.objects.filter(campaign=campaign, kind=KIND_SAMBUCA)
+    from .yellow_card import countable_sips
+    qs = countable_sips(SambucaEntry.objects.filter(campaign=campaign, kind=KIND_SAMBUCA))
     if day_from is not None:
         qs = qs.filter(resort_day__gte=day_from)
     if day_to is not None:
@@ -817,6 +819,8 @@ def build_payload(campaign, user, *, now=None, getter=None):
                 "tied": len(wearing) > 1,
             }
 
+    from .yellow_card import sip_rows
+    sips = sip_rows(campaign, day, user.id)
     mine = [
         {
             "id": entry.id,
@@ -902,7 +906,11 @@ def build_payload(campaign, user, *, now=None, getter=None):
         "soft_confirm_at": SOFT_CONFIRM_AT,
         "today": {
             "logs": mine,
-            "sambuca_mine": sum(item["amount"] for item in mine if item["kind"] == KIND_SAMBUCA),
+            "sambuca_mine": sum(
+                item["amount"] for item in sips
+                if item["user_id"] == user.id and not item["discounted"]
+            ),
+            "sips": sips,
             "water_mine": sum(item["amount"] for item in mine if item["kind"] == KIND_WATER),
             "piste": piste_totals(campaign, day),
             # Goal points for this resort day. Vertical can be 0 on a

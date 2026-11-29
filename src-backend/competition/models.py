@@ -716,6 +716,65 @@ class SambucaSettlement(models.Model):
         return f"Crown {self.campaign_id} {self.resort_day} ({self.winning_count})"
 
 
+# A yellow card stays open this long, or until the ski week ends, whichever
+# is sooner. Change this one number to retune the vote window.
+YELLOW_CARD_OPEN_HOURS = 24
+
+
+class SambucaYellowCard(models.Model):
+    """A doubt raised against one Sambuca log. Only one card can be open."""
+
+    STATUS_OPEN = "open"
+    STATUS_UPHELD = "upheld"
+    STATUS_EXPIRED = "expired"
+    STATUS_CHOICES = (
+        (STATUS_OPEN, "Open"),
+        (STATUS_UPHELD, "Upheld"),
+        (STATUS_EXPIRED, "Expired"),
+    )
+
+    entry = models.ForeignKey(SambucaEntry, on_delete=models.CASCADE, related_name="yellow_cards")
+    raiser = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="sambuca_cards_raised")
+    accused = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="sambuca_cards_against")
+    reason = models.CharField(max_length=140, blank=True, default="")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_OPEN)
+    opened_at = models.DateTimeField(default=timezone.now)
+    closes_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    message_id = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "closes_at"], name="skiweek_card_open"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entry"],
+                condition=models.Q(status="open"),
+                name="one_open_yellow_card",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Yellow card {self.entry_id} {self.status}"
+
+
+class SambucaYellowVote(models.Model):
+    """One acknowledgement. The member who raised the card is the first vote."""
+
+    card = models.ForeignKey(SambucaYellowCard, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="sambuca_yellow_votes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["card", "user"], name="one_yellow_vote_per_member"),
+        ]
+
+    def __str__(self):
+        return f"Ack {self.card_id} by {self.user_id}"
+
+
 class SambucaCrown(models.Model):
     """One wearer of a settled crown. Ties create one row per tied user."""
 

@@ -64,6 +64,21 @@ export const competitionsApi = createApi({
             }),
             invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}],
         }),
+        raiseYellowCard: builder.mutation({
+            query: ({id, entryId, reason}) => ({
+                url: `competition/${id}/skiweek/sips/${entryId}/yellow/`,
+                method: 'POST',
+                body: {reason: reason || ''},
+            }),
+            invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}, 'Competition'],
+        }),
+        ackYellowCard: builder.mutation({
+            query: ({id, cardId}) => ({
+                url: `competition/${id}/skiweek/yellow/${cardId}/ack/`,
+                method: 'POST',
+            }),
+            invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}, 'Competition'],
+        }),
         undoSkiSip: builder.mutation({
             query: ({id, kind}) => ({
                 url: `competition/${id}/skiweek/sips/`,
@@ -115,6 +130,8 @@ export const {
     usePostSkiCardMutation,
     usePostSkiMeterMutation,
     useUndoSkiSipMutation,
+    useRaiseYellowCardMutation,
+    useAckYellowCardMutation,
     useVoteExpeditionShortcutMutation,
     useAddCompetitionMutation,
     useUpdateCompetitionMutation,

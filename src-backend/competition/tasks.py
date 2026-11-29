@@ -32,10 +32,22 @@ def settle_skiweek_crowns(self):
                     portraits += 1
             except Exception:
                 logger.warning("Ski coronation skipped for campaign %s", campaign.pk, exc_info=True)
-        return {**crowns, **teasers, "portraits": portraits}
+        from competition.yellow_card import expire_due_cards
+        expired = expire_due_cards(now)
+        return {**crowns, **teasers, "portraits": portraits, **expired}
     except Exception:
         logger.exception("Ski week crown settle failed")
         return {"settled": 0}
+
+
+@app.task(bind=True, max_retries=1, default_retry_delay=30, time_limit=120, soft_time_limit=90)
+def post_yellow_card_verdict(self, card_id):
+    """Coach reaction after a yellow card is upheld. A dead model still posts."""
+    from competition.yellow_card import post_verdict
+    try:
+        post_verdict(card_id)
+    except Exception:
+        logger.exception("Yellow card verdict failed for %s", card_id)
 
 
 @app.task(bind=True, max_retries=0, time_limit=240, soft_time_limit=210)

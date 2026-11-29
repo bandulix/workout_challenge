@@ -43,6 +43,8 @@ from competition.skiweek_api import (
     SkiWeekSipView,
     SkiWeekView,
     SkiWeekWeatherView,
+    SkiWeekYellowAckView,
+    SkiWeekYellowCardView,
 )
 from workouts.views import WorkoutViewSet
 from custom_user.views import CustomUserViewSet, LinkStravaView, UnlinkStravaView, ResetStravaView, SyncStravaView, StravaStateView, PasswordResetView, PasswordResetConfirmView, EmailVerifyConfirmView, EmailVerifyResendView, LinkGarminView, LinkGarminMfaView, UnlinkGarminView, SyncGarminView, LinkHealthView, UnlinkHealthView, SyncHealthView
@@ -135,6 +137,8 @@ urlpatterns = [
         path('competition/<int:competition_id>/skiweek/cards/', SkiWeekCardView.as_view(), name='competition-skiweek-cards'),
         path('competition/<int:competition_id>/skiweek/cards/<int:card_id>/image/', SkiWeekCardImageView.as_view(), name='competition-skiweek-card-image'),
         path('competition/<int:competition_id>/skiweek/sips/<int:entry_id>/photo/', SkiWeekSipPhotoView.as_view(), name='competition-skiweek-sip-photo'),
+        path('competition/<int:competition_id>/skiweek/sips/<int:entry_id>/yellow/', SkiWeekYellowCardView.as_view(), name='competition-skiweek-yellow'),
+        path('competition/<int:competition_id>/skiweek/yellow/<int:card_id>/ack/', SkiWeekYellowAckView.as_view(), name='competition-skiweek-yellow-ack'),
         path('competition/<int:competition_id>/expedition/shortcut-vote/', ExpeditionShortcutVoteView.as_view(), name='competition-expedition-shortcut-vote'),
         path('drill-instructor/comeback/', ComebackBenchView.as_view(), name='comeback-bench'),
         path('drill-instructor/comeback/offers/', ComebackSupportOfferCreateView.as_view(), name='comeback-support-offers'),

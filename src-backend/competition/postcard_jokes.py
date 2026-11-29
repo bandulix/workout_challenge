@@ -24,11 +24,15 @@ def upheld_lookup(model):
 
 
 def scored_sips(qs):
-    """Drop a Sambuca the group has already struck off, once that vote exists."""
-    lookup = upheld_lookup(qs.model)
-    if not lookup:
+    """Drop a Sambuca the group has already struck off, once that vote exists.
+
+    Match by entry id. Joining the card table would count a sip twice when
+    an expired card and a later card both point at it.
+    """
+    if not upheld_lookup(qs.model):
         return qs
-    return qs.exclude(**lookup)
+    from .yellow_card import countable_sips
+    return countable_sips(qs)
 
 
 def _sum(qs):

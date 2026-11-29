@@ -1,6 +1,6 @@
 import {useNavigationType, useParams, useSearchParams} from 'react-router-dom';
 import React, {useEffect, useMemo, useRef, useState} from "react";
-import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
+import {useAckYellowCardMutation, useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useRaiseYellowCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
 import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
@@ -616,6 +616,8 @@ export default function Competition() {
     }, [skiweek?.enabled]);
     const [logSip] = useLogSkiSipMutation();
     const [undoSip] = useUndoSkiSipMutation();
+    const [raiseCard] = useRaiseYellowCardMutation();
+    const [ackCard] = useAckYellowCardMutation();
     const [postCard] = usePostSkiCardMutation();
     const [postMeter] = usePostSkiMeterMutation();
     const skiUploadLock = useRef(false);
@@ -676,6 +678,29 @@ export default function Competition() {
         return undoSip({id, kind: "sambuca"}).unwrap().then((result) => {
             dispatch(statsApi.util.invalidateTags(["Stats"]));
             return result;
+        });
+    }
+    function afterCard() {
+        dispatch(statsApi.util.invalidateTags(["Stats"]));
+        dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
+        refreshFeed();
+    }
+    function raiseYellow(entryId, reason) {
+        return raiseCard({id, entryId, reason}).unwrap().then((result) => {
+            afterCard();
+            return result;
+        }).catch((err) => {
+            toast.error(errText(err, "That card could not be raised."));
+            throw err;
+        });
+    }
+    function ackYellow(cardId) {
+        return ackCard({id, cardId}).unwrap().then((result) => {
+            afterCard();
+            return result;
+        }).catch((err) => {
+            toast.error(errText(err, "That vote could not be saved."));
+            throw err;
         });
     }
     // Stats stay skipped on Feed for first paint. A swipe mounts Board
@@ -835,7 +860,17 @@ export default function Competition() {
                     const trailPane = <div>{trailPanel}</div>;
                     const apresPane = (
                         <Isolate>
-                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca} onShareMeter={shareMeter}/>
+                            <ApresBoard
+                                skiweek={skiweek}
+                                lang={skiLang}
+                                viewerId={user?.id}
+                                onUpload={uploadCard}
+                                onAdd={addSambuca}
+                                onUndo={undoSambuca}
+                                onShareMeter={shareMeter}
+                                onRaiseCard={skiweek?.phase === "live" ? raiseYellow : undefined}
+                                onAckCard={skiweek?.phase === "live" ? ackYellow : undefined}
+                            />
                         </Isolate>
                     );
                     const boardPane = (

@@ -185,6 +185,46 @@ describe("Sambuca desk", () => {
         await act(async () => { release(); });
     });
 
+    it("raises a card on someone else's sambuca and strikes an upheld one", async () => {
+        const onRaise = vi.fn(() => Promise.resolve());
+        const onAck = vi.fn(() => Promise.resolve());
+        const {act} = await import("@testing-library/react");
+        const board = {
+            ...skiweek,
+            today: {
+                ...skiweek.today,
+                sips: [
+                    {id: 9, user_id: 2, name: "Mats", amount: 1, card: null, discounted: false},
+                    {id: 8, user_id: 1, name: "Lena", amount: 1, card: null, discounted: false},
+                    {
+                        id: 7, user_id: 3, name: "Noor", amount: 2, discounted: false,
+                        card: {id: 4, status: "open", reason: "The glass looked full.", acks: 1, needed: 2, voted: false},
+                    },
+                    {
+                        id: 6, user_id: 4, name: "Otto", amount: 1, discounted: true,
+                        card: {id: 5, status: "upheld", reason: "", acks: 2, needed: 2, voted: true},
+                    },
+                ],
+            },
+        };
+        render(<ApresBoard skiweek={board} viewerId={1} onRaiseCard={onRaise} onAckCard={onAck}/>);
+        expect(screen.queryByRole("button", {name: "Yellow card"})).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", {name: "Yellow card"}));
+        fireEvent.change(screen.getByLabelText("Optional reason"), {target: {value: "Didn't see it"}});
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", {name: "Raise card"}));
+        });
+        expect(onRaise).toHaveBeenCalledWith(9, "Didn't see it");
+        await act(async () => {
+            fireEvent.click(screen.getByRole("button", {name: "Acknowledge"}));
+        });
+        expect(onAck).toHaveBeenCalledWith(4);
+        const struck = screen.getByText("Otto · +1");
+        expect(struck.className).toContain("ski-sip-who");
+        expect(struck.closest("li").className).toContain("is-out");
+        expect(screen.getAllByText("Yellow card").length).toBeGreaterThan(0);
+    });
+
     it("names every athlete who shares the crown", () => {
         render(<ChampReveal skiweek={skiweek} onClose={vi.fn()}/>);
         expect(screen.getByText(/Lena and Mats share the crown/)).toBeTruthy();

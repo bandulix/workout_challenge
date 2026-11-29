@@ -1,7 +1,6 @@
 """Hut postcard jokes follow the scored Sambuca tally."""
 
 import datetime
-from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
@@ -9,7 +8,7 @@ from django.utils import timezone
 
 from custom_user.models import CustomUser
 from .models import Competition, SambucaEntry, SkiWeekCampaign
-from .postcard_jokes import hydration_line, joke_for, scored_sips, title_for, upheld_lookup
+from .postcard_jokes import hydration_line, joke_for, title_for, upheld_lookup
 
 
 class PostcardJokeTests(TestCase):
@@ -72,19 +71,36 @@ class PostcardJokeTests(TestCase):
         self.assertEqual(joke["title"], "Sambuca-Greenhorn")
         self.assertIn("0 heute", joke["line"])
 
-    def test_upheld_cards_are_ignored_once_the_relation_exists(self):
-        kept = self._sip(self.lena, 2)
+    def test_an_upheld_card_leaves_the_postcard_and_an_open_card_stays(self):
+        from datetime import timedelta
+        from .models import SambucaYellowCard
+
+        self._sip(self.lena, 2)
         struck = self._sip(self.lena, 9)
-        qs = SambucaEntry.objects.filter(campaign=self.campaign, kind="sambuca")
-        self.assertIsNone(upheld_lookup(SambucaEntry))
-        self.assertEqual(scored_sips(qs).count(), 2)
-
-        class Rel:
-            def get_accessor_name(self):
-                return "yellow_cards"
-
-        with mock.patch.object(SambucaEntry._meta, "related_objects", [Rel()]):
-            lookup = upheld_lookup(SambucaEntry)
-        self.assertEqual(lookup, {"yellow_cards__status": "upheld"})
-        self.assertEqual(kept.amount, 2)
-        self.assertEqual(struck.amount, 9)
+        self._sip(self.mats, 4)
+        self.assertEqual(upheld_lookup(SambucaEntry), {"yellow_cards__status": "upheld"})
+        SambucaYellowCard.objects.create(
+            entry=struck, raiser=self.mats, accused=self.lena,
+            status=SambucaYellowCard.STATUS_UPHELD,
+            closes_at=timezone.now() + timedelta(hours=1),
+            resolved_at=timezone.now(),
+        )
+        # An earlier expired card on the same sip must not double the count.
+        open_sip = self._sip(self.mats, 1)
+        SambucaYellowCard.objects.create(
+            entry=open_sip, raiser=self.lena, accused=self.mats,
+            status=SambucaYellowCard.STATUS_EXPIRED,
+            closes_at=timezone.now(),
+            resolved_at=timezone.now(),
+        )
+        SambucaYellowCard.objects.create(
+            entry=open_sip, raiser=self.lena, accused=self.mats,
+            status=SambucaYellowCard.STATUS_OPEN,
+            closes_at=timezone.now() + timedelta(hours=1),
+        )
+        joke = joke_for(self.campaign, self.lena, self.day, "en")
+        self.assertEqual(joke["day"], 2)
+        self.assertEqual(joke["week"], 2)
+        self.assertEqual(joke["group"], 7)
+        self.assertEqual(joke["title"], "First-Glass Diplomat")
+        self.assertNotIn("9", joke["line"])
