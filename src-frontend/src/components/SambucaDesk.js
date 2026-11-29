@@ -353,15 +353,28 @@ function useLocalPreview(file) {
     return url;
 }
 
+function previewSrc(url) {
+    if (typeof url !== "string" || !url) return "";
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol === "blob:") return parsed.href;
+    } catch {
+        return "";
+    }
+    return "";
+}
+
 function SplitPreview({slopeUrl, eveningUrl, lang}) {
+    const slope = previewSrc(slopeUrl);
+    const evening = previewSrc(eveningUrl);
     return (
         <div className="ski-split-preview" aria-label={skiT(lang, "splitPreview")}>
             <figure>
-                {slopeUrl ? <img src={slopeUrl} alt={skiT(lang, "slopePhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
+                {slope ? <img src={slope} alt={skiT(lang, "slopePhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
                 <figcaption>{skiT(lang, "slopePhoto")}</figcaption>
             </figure>
             <figure>
-                {eveningUrl ? <img src={eveningUrl} alt={skiT(lang, "eveningPhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
+                {evening ? <img src={evening} alt={skiT(lang, "eveningPhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
                 <figcaption>{skiT(lang, "eveningPhoto")}</figcaption>
             </figure>
         </div>
