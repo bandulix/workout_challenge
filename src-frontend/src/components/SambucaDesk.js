@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState} from "react";
-import {Camera, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
+import {Camera, Download, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
 import {shareText} from "../utils/skiweek";
 import {skiLocale, skiT} from "../utils/skiI18n";
-import {useProtectedImage} from "../utils/protectedMedia";
+import {fetchProtectedImage, useProtectedImage} from "../utils/protectedMedia";
+import {shareHutPostcard} from "../utils/instagramPostcard";
 import {displayCoachText} from "../utils/coachText";
 import {Isolate} from "../utils/miscellaneous";
 import {prefersReducedMotion} from "../utils/motion";
@@ -216,21 +217,107 @@ function shareCard(title, text) {
     navigator.clipboard?.writeText(text).catch(() => {});
 }
 
-function SkiFrame({card, lang, label, onShare}) {
+function photoStatusLine(card, lang) {
+    if (!card) return "";
+    if (card.edit === "pending") {
+        if (card.kind === "split") return skiT(lang, "photoEditingSplit");
+        if (card.kind === "coronation") return skiT(lang, "photoEditingCrown");
+        return skiT(lang, "photoEditingHut");
+    }
+    if (card.edit === "ready") return skiT(lang, "photoDone");
+    if (card.fallback || card.edit === "kept") return skiT(lang, "photoKept");
+    return "";
+}
+
+async function postcardFile(card) {
+    const src = await fetchProtectedImage(card.download || card.image);
+    if (!src) return null;
+    const blob = await (await fetch(src)).blob();
+    const place = (card.place || "postcard").replace(/\s+/g, "-").toLowerCase();
+    const name = `postcard-${place}-${card.resort_day || "ski"}.jpg`;
+    return new File([blob], name, {type: blob.type || "image/jpeg"});
+}
+
+async function downloadPostcard(card) {
+    const file = await postcardFile(card);
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+function PostcardActions({card, lang}) {
+    const [open, setOpen] = useState(false);
+    const [hint, setHint] = useState("");
+    const [busy, setBusy] = useState(false);
+    if (!card?.download || (card.kind && card.kind !== "hut")) return null;
+    async function send(format) {
+        if (busy) return;
+        setBusy(true);
+        setHint("");
+        try {
+            const src = await fetchProtectedImage(card.download || card.image);
+            if (!src) throw new Error("no image");
+            const result = await shareHutPostcard({
+                imageSrc: src,
+                format,
+                place: card.place,
+                challenge: card.challenge,
+                date: card.resort_day,
+                title: card.joke?.title,
+                line: card.joke?.line,
+                hydration: card.joke?.hydration,
+            });
+            setOpen(false);
+            if (result === "saved") setHint(skiT(lang, "shareSavedHint"));
+        } catch (err) {
+            if (err?.name !== "AbortError") setHint(skiT(lang, "photoTryAgain"));
+        } finally {
+            setBusy(false);
+        }
+    }
+    return (
+        <div className="ski-photo-actions">
+            <button type="button" onClick={() => downloadPostcard(card)}>
+                <Download className="h-4 w-4"/> {skiT(lang, "downloadPostcard")}
+            </button>
+            <button type="button" onClick={() => setOpen(true)}>{skiT(lang, "shareInstagram")}</button>
+            {open && (
+                <div className="ski-ig-sheet" role="dialog" aria-label={skiT(lang, "shareInstagram")}>
+                    <p className="ski-photo-note">{skiT(lang, "shareInstagramHint")}</p>
+                    <button type="button" disabled={busy} onClick={() => send("story")}>{skiT(lang, "shareStory")}</button>
+                    <button type="button" disabled={busy} onClick={() => send("feed")}>{skiT(lang, "shareFeed")}</button>
+                    <button type="button" onClick={() => setOpen(false)}>{skiT(lang, "close")}</button>
+                </div>
+            )}
+            {hint ? <p className="ski-photo-status" role="status">{hint}</p> : null}
+        </div>
+    );
+}
+
+function SkiFrame({card, lang, label, onShare, showDone = false}) {
     const {src} = useProtectedImage(card?.image || null, "card");
     if (!card) return null;
-    const caption = displayCoachText(card.body);
+    const caption = card.kind === "hut"
+        ? (card.joke?.caption || "")
+        : displayCoachText(card.body);
+    const status = photoStatusLine(card, lang);
+    const showStatus = status && (card.edit === "pending" || card.edit === "kept" || card.fallback || showDone);
     return (
         <figure className="ski-frame">
             {src && <img src={src} alt={label}/>}
             <figcaption>
                 {caption ? <p>{caption}</p> : null}
-                {card.fallback && <p className="ski-meta">{skiT(lang, "photoReady")}</p>}
+                {showStatus && <p className="ski-photo-status" role="status">{status}</p>}
                 {onShare && (
                     <button type="button" className="ski-share" onClick={() => onShare(caption || label)}>
                         <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
                     </button>
                 )}
+                <PostcardActions card={card} lang={lang}/>
             </figcaption>
         </figure>
     );
@@ -252,20 +339,77 @@ function PhotoPick({label, ready, onFile, icon, disabled}) {
     );
 }
 
+function useLocalPreview(file) {
+    const [url, setUrl] = useState("");
+    useEffect(() => {
+        if (!file) {
+            setUrl("");
+            return undefined;
+        }
+        const next = URL.createObjectURL(file);
+        setUrl(next);
+        return () => URL.revokeObjectURL(next);
+    }, [file]);
+    return url;
+}
+
+function previewSrc(url) {
+    if (typeof url !== "string" || !url) return "";
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol === "blob:") return parsed.href;
+    } catch {
+        return "";
+    }
+    return "";
+}
+
+function SplitPreview({slopeUrl, eveningUrl, lang}) {
+    const slope = previewSrc(slopeUrl);
+    const evening = previewSrc(eveningUrl);
+    return (
+        <div className="ski-split-preview" aria-label={skiT(lang, "splitPreview")}>
+            <figure>
+                {slope ? <img src={slope} alt={skiT(lang, "slopePhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
+                <figcaption>{skiT(lang, "slopePhoto")}</figcaption>
+            </figure>
+            <figure>
+                {evening ? <img src={evening} alt={skiT(lang, "eveningPhoto")}/> : <span>{skiT(lang, "splitWaiting")}</span>}
+                <figcaption>{skiT(lang, "eveningPhoto")}</figcaption>
+            </figure>
+        </div>
+    );
+}
+
 export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
     const [slope, setSlope] = useState(null);
     const [evening, setEvening] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [step, setStep] = useState("");
+    const [error, setError] = useState("");
     const pending = useRef(false);
     const cards = skiweek?.cards || {};
-    const huts = Array.isArray(cards.huts) ? cards.huts : [];
+    const huts = Array.isArray(cards.memories) ? cards.memories : (Array.isArray(cards.huts) ? cards.huts : []);
+    const slopeUrl = useLocalPreview(slope);
+    const eveningUrl = useLocalPreview(evening);
     const ready = skiT(lang, "ready");
+    const stepLine = step === "compressing"
+        ? skiT(lang, "photoCompressing")
+        : step === "uploading"
+            ? skiT(lang, "photoUploading")
+            : "";
     async function send(kind, files) {
         if (pending.current || !onUpload) return;
         pending.current = true;
         setBusy(true);
+        setError("");
+        setStep("compressing");
         try {
-            await onUpload(kind, files);
+            await onUpload(kind, files, setStep);
+            setStep("");
+        } catch (err) {
+            setStep("");
+            setError(err?.message || skiT(lang, "photoTryAgain"));
         } finally {
             pending.current = false;
             setBusy(false);
@@ -274,39 +418,64 @@ export function SkiPhotoStudio({skiweek, lang = "en", onUpload}) {
     return (
         <div className="ski-photos">
             <p className="ski-kicker">{skiT(lang, "hutTitle")}</p>
-            <p className="ski-meta">{skiT(lang, "hutHint")}</p>
+            <p className="ski-photo-note">{skiT(lang, "hutHint")}</p>
+            {huts.length > 0 && <p className="ski-kicker">{skiT(lang, "memories")}</p>}
+            {huts.length > 0 && <p className="ski-photo-note">{skiT(lang, "memoriesHint")}</p>}
             {huts.map((card, index) => (
                 <Isolate key={card?.id ?? index}>
                 <SkiFrame card={card} lang={lang} label={skiT(lang, "hutTitle")}
-                          onShare={(text) => shareCard(skiT(lang, "hutTitle"), text)}/>
+                          showDone={index === 0 && card.edit === "ready"}/>
                 </Isolate>
             ))}
             {onUpload && (
                 <PhotoPick label={skiT(lang, "hutTitle")} icon={<Camera className="h-5 w-5"/>} disabled={busy}
                            onFile={(file) => send("hut", [file])}/>
             )}
+            {step === "compressing" || step === "uploading" ? (
+                stepLine && !slope && !evening ? <p className="ski-photo-status" role="status">{stepLine}</p> : null
+            ) : null}
+            {error && !slope ? <p className="ski-photo-error" role="alert">{error}</p> : null}
             <p className="ski-kicker">{skiT(lang, "splitTitle")}</p>
-            <p className="ski-meta">{skiT(lang, "splitHint")}</p>
+            <p className="ski-photo-note">{skiT(lang, "splitHint")}</p>
             <Isolate>
             <SkiFrame card={cards.split} lang={lang} label={skiT(lang, "splitTitle")}
+                      showDone={cards.split?.edit === "ready"}
                       onShare={(text) => shareCard(skiT(lang, "splitTitle"), text)}/>
             </Isolate>
             {onUpload && (
-                <div className="ski-picks">
-                    <PhotoPick label={skiT(lang, "slopePhoto")} ready={slope ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
-                               disabled={busy}
-                               onFile={(file) => {
-                                   setSlope(file);
-                                   if (evening) send("split", [file, evening]);
-                               }}/>
-                    <PhotoPick label={skiT(lang, "eveningPhoto")} ready={evening ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
-                               disabled={busy}
-                               onFile={(file) => {
-                                   setEvening(file);
-                                   if (slope) send("split", [slope, file]);
-                               }}/>
+                <div className="ski-split-steps">
+                    <div>
+                        <p className="ski-photo-note">{skiT(lang, "slopeWhen")}</p>
+                        <PhotoPick label={skiT(lang, "slopePhoto")} ready={slope ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                                   disabled={busy}
+                                   onFile={(file) => {
+                                       setSlope(file);
+                                       if (evening) send("split", [file, evening]);
+                                   }}/>
+                    </div>
+                    <div>
+                        <p className="ski-photo-note">{skiT(lang, "eveningWhen")}</p>
+                        <PhotoPick label={skiT(lang, "eveningPhoto")} ready={evening ? ready : ""} icon={<ImageIcon className="h-5 w-5"/>}
+                                   disabled={busy}
+                                   onFile={(file) => {
+                                       setEvening(file);
+                                       if (slope) send("split", [slope, file]);
+                                   }}/>
+                    </div>
                 </div>
             )}
+            {(slope || evening) && (
+                <>
+                    <SplitPreview slopeUrl={slopeUrl} eveningUrl={eveningUrl} lang={lang}/>
+                    <p className="ski-photo-note">{skiT(lang, "splitPreviewNote")}</p>
+                    {slope && !evening ? <p className="ski-photo-status" role="status">{skiT(lang, "splitProgressSlope")}</p> : null}
+                    {evening && !slope ? <p className="ski-photo-status" role="status">{skiT(lang, "splitProgressEvening")}</p> : null}
+                </>
+            )}
+            {(step === "compressing" || step === "uploading") && (slope || evening) ? (
+                <p className="ski-photo-status" role="status">{stepLine}</p>
+            ) : null}
+            {error && (slope || evening) ? <p className="ski-photo-error" role="alert">{error}</p> : null}
         </div>
     );
 }
@@ -348,6 +517,25 @@ export function SambucaSheet({skiweek, busy, onClose, onAdd, onUndo, lang = "en"
 }
 
 export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
+    const [step, setStep] = useState("");
+    const [error, setError] = useState("");
+    const stepLine = step === "compressing"
+        ? skiT(lang, "photoCompressing")
+        : step === "uploading"
+            ? skiT(lang, "photoUploading")
+            : "";
+    async function sendSelfie(file) {
+        if (!onSelfie) return;
+        setError("");
+        setStep("compressing");
+        try {
+            await onSelfie(file, setStep);
+            setStep("");
+        } catch (err) {
+            setStep("");
+            setError(err?.message || skiT(lang, "photoTryAgain"));
+        }
+    }
     const crown = skiweek?.yesterday || (skiweek?.wearing?.length ? {
         users: skiweek.wearing,
         count: skiweek.wearing[0]?.count,
@@ -370,11 +558,14 @@ export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
                 <p className="ski-kicker">{skiweek?.resort?.name}</p>
                 <h2 className="ski-open ski-crown-title">{title}</h2>
                 <p>{line}</p>
+                <p className="ski-photo-note">{skiT(lang, "crownHint")}</p>
                 <Isolate>
-                <SkiFrame card={skiweek?.cards?.coronation} lang={lang} label={skiT(lang, "coronation")}/>
+                <SkiFrame card={skiweek?.cards?.coronation} lang={lang} label={skiT(lang, "coronation")} showDone/>
                 </Isolate>
+                {stepLine ? <p className="ski-photo-status" role="status">{stepLine}</p> : null}
+                {error ? <p className="ski-photo-error" role="alert">{error}</p> : null}
                 {onSelfie && (
-                    <PhotoPick label={skiT(lang, "selfie")} icon={<Camera className="h-5 w-5"/>} onFile={onSelfie}/>
+                    <PhotoPick label={skiT(lang, "selfie")} icon={<Camera className="h-5 w-5"/>} onFile={sendSelfie}/>
                 )}
                 <button type="button" className="ski-share" onClick={() => shareCard(title, `${skiweek?.resort?.name || ""}: ${line}`)}>
                     <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
