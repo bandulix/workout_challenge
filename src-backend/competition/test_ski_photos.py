@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 from custom_user.models import CustomUser
 from drill_instructor.models import DrillInstructorConfig, DrillInstructorMessage, DrillInstructorPersona
 from .models import Competition, SambucaCrown, SambucaSettlement, SkiPhotoCard, SkiWeekCampaign
-from .ski_photos import DRINK_PHRASES, SkiPhotoError, create_card, fallback_line
+from .ski_photos import DRINK_PHRASES, SkiPhotoError, create_card, fallback_line, stamp_postcard
 from .test_skiweek import PNG_1PX
 
 
@@ -21,6 +21,23 @@ def _file(name="shot.jpg"):
 
 def _paint(kind, paths, prompt):
     return PNG_1PX
+
+
+class PostcardStampTests(TestCase):
+    def test_the_date_and_place_are_on_the_postcard_even_for_a_tiny_original(self):
+        stamped = stamp_postcard(
+            PNG_1PX, when=datetime.date(2026, 11, 29), place="Zermatt", challenge="Skiwoche E2E",
+        )
+        self.assertTrue(stamped.startswith(b"\xff\xd8\xff"))
+        from PIL import Image
+        import io
+        image = Image.open(io.BytesIO(stamped))
+        self.assertGreater(image.size[0], 20)
+        # The paper margin is the postcard ground, not the original pixel.
+        red, green, blue = image.getpixel((0, 0))
+        self.assertGreater(red, 220)
+        self.assertGreater(green, 200)
+        self.assertGreater(red, blue)
 
 
 class SkiPhotoTests(TestCase):
@@ -185,7 +202,8 @@ class SkiPhotoTests(TestCase):
         delay.assert_called_once_with(card.id)
         self.assertTrue(card.fallback)
         self.assertTrue(card.source)
-        self.assertFalse(card.result)
+        self.assertTrue(card.result)
+        self.assertEqual(card.edit_state, "pending")
         self.assertIn("Zermatt", card.body)
         message = DrillInstructorMessage.objects.get(pk=card.message_id)
         self.assertEqual(message.kind, DrillInstructorMessage.KIND_SKIWEEK)
@@ -244,7 +262,15 @@ class SkiPhotoTests(TestCase):
         body = response.json()
         self.assertEqual(len(body["cards"]["huts"]), 1)
         self.assertTrue(body["cards"]["huts"][0]["fallback"])
-        self.assertIn("which=source", body["cards"]["huts"][0]["image"])
+        self.assertEqual(body["cards"]["huts"][0]["edit"], "pending")
+        self.assertNotIn("which=source", body["cards"]["huts"][0]["image"])
+        stored = SkiPhotoCard.objects.get()
+        stored.result.open("rb")
+        try:
+            postcard = stored.result.read()
+        finally:
+            stored.result.close()
+        self.assertTrue(postcard.startswith(b"\xff\xd8\xff"))
         delay.assert_called_once()
         self.assertEqual(SkiPhotoCard.objects.count(), 1)
 
@@ -376,7 +402,8 @@ class SkiPhotoTests(TestCase):
             apply_live_edit(card.id)
         card.refresh_from_db()
         self.assertTrue(card.fallback)
-        self.assertFalse(card.result)
+        self.assertTrue(card.result)
+        self.assertEqual(card.edit_state, "kept")
         feed = client.get(f"/api/drill-instructor/message/?competition={self.competition.id}&limit=15")
         self.assertEqual(feed.status_code, 200)
         ski = [row for row in feed.json()["results"] if row["kind"] == "skiweek"]
@@ -397,7 +424,8 @@ class SkiPhotoTests(TestCase):
             apply_live_edit(card.id)
         card.refresh_from_db()
         self.assertTrue(card.fallback)
-        self.assertFalse(card.result)
+        self.assertTrue(card.result)
+        self.assertEqual(card.edit_state, "kept")
         self.assertIn("Zermatt", card.body)
         message = DrillInstructorMessage.objects.get(pk=card.message_id)
         self.assertEqual(message.kind, DrillInstructorMessage.KIND_SKIWEEK)

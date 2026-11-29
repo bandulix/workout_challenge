@@ -11,7 +11,9 @@ still leaves a line. A second card of the same kind on the same resort
 day is refused. The spoken line never asks anyone to drink more.
 """
 
+import io
 import logging
+from pathlib import Path
 
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
@@ -20,6 +22,105 @@ from django.utils import timezone
 from .skiweek import resort_day as resort_day_for
 
 logger = logging.getLogger(__name__)
+
+_SERIF = (
+    "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+)
+_SERIF_REGULAR = (
+    "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+)
+
+
+def _font(size, *, bold=False):
+    from PIL import ImageFont
+    for path in (_SERIF if bold else _SERIF_REGULAR):
+        if Path(path).is_file():
+            return ImageFont.truetype(path, size=size)
+    return ImageFont.load_default()
+
+
+def stamp_postcard(image_bytes, *, when, place, challenge="", title="", detail="", aside=""):
+    """Bake the resort day, place, and the Sambuca joke onto a postcard.
+
+    The original file is left untouched. This stamp is what people see
+    and download, including when the AI edit never arrives. No coach.
+    """
+    from PIL import Image, ImageDraw, ImageOps
+
+    src = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
+    src.thumbnail((1600, 1600))
+    # A tiny edit or a 1px fallback must still leave a readable postmark.
+    if src.width < 960:
+        scale = 960 / max(1, src.width)
+        src = src.resize((960, max(1, round(src.height * scale))), Image.Resampling.LANCZOS)
+    width, height = src.size
+    margin = max(16, width // 24)
+    band = max(128, height // 4)
+    paper = (245, 236, 214)
+    ink = (62, 42, 28)
+    wax = (150, 42, 36)
+    canvas = Image.new("RGB", (width + margin * 2, height + margin + band), paper)
+    canvas.paste(src, (margin, margin))
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle([4, 4, canvas.width - 5, canvas.height - 5], outline=ink, width=3)
+    draw.rectangle([10, 10, canvas.width - 11, canvas.height - 11], outline=wax, width=1)
+
+    headline = (title or place or "The mountain").strip()[:34]
+    detail = (detail or place or "").strip()[:48]
+    aside = (aside or challenge or "").strip()[:52]
+    date_text = when.strftime("%d %b %Y").upper() if when else ""
+    title_font = _font(max(22, width // 22), bold=True)
+    small_font = _font(max(15, width // 32))
+    date_font = _font(max(14, width // 34), bold=True)
+    text_y = margin + height + 14
+    draw.text((margin + 8, text_y), headline, font=title_font, fill=ink)
+    draw.text((margin + 8, text_y + max(30, width // 18)), detail, font=small_font, fill=(96, 72, 48))
+    if aside:
+        draw.text((margin + 8, text_y + max(54, width // 10)), aside, font=small_font, fill=(120, 78, 48))
+
+    radius = max(34, band // 2 - 10)
+    center_x = canvas.width - margin - radius - 6
+    center_y = margin + height + band // 2
+    box = [center_x - radius, center_y - radius, center_x + radius, center_y + radius]
+    draw.ellipse(box, outline=wax, width=3)
+    draw.ellipse(
+        [box[0] + 5, box[1] + 5, box[2] - 5, box[3] - 5],
+        outline=wax, width=1,
+    )
+    draw.arc(box, start=200, end=340, fill=wax, width=2)
+    if date_text:
+        bbox = draw.textbbox((0, 0), date_text, font=date_font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        draw.text((center_x - tw / 2, center_y - th / 2 - 2), date_text, font=date_font, fill=wax)
+    out = io.BytesIO()
+    canvas.save(out, format="JPEG", quality=92)
+    return out.getvalue()
+
+
+def _stamp_card(card, image_bytes):
+    from .postcard_jokes import joke_for
+
+    language = "en"
+    try:
+        _, language = _coach_voice(card.campaign)
+    except Exception:
+        language = "en"
+    joke = joke_for(card.campaign, card.user, card.resort_day, language)
+    card.postcard_joke = joke
+    stamped = stamp_postcard(
+        image_bytes,
+        when=card.resort_day,
+        place=card.campaign.resort_name or "The mountain",
+        challenge=card.campaign.competition.name,
+        title=joke["title"],
+        detail=joke["line"],
+        aside=joke["hydration"],
+    )
+    card.result.save(f"postcard-{card.id}.jpg", ContentFile(stamped), save=False)
+    return stamped
 
 DRINK_PHRASES = (
     "drink more", "another round", "sambuca", "one more shot", "get drunk",
@@ -243,14 +344,20 @@ def _compose(card, users, *, editor, writer):
         card.body = fallback_line(card.kind, names=names, resort=resort, language=language)
     if rendered:
         try:
-            ext = "jpg" if rendered[:3] == b"\xff\xd8\xff" else "png"
-            card.result.save(f"{card.kind}-{card.id}.{ext}", ContentFile(rendered), save=False)
+            if card.kind == "hut":
+                _stamp_card(card, rendered)
+            else:
+                ext = "jpg" if rendered[:3] == b"\xff\xd8\xff" else "png"
+                card.result.save(f"{card.kind}-{card.id}.{ext}", ContentFile(rendered), save=False)
             card.fallback = False
+            card.edit_state = "ready"
         except Exception:
             logger.warning("Ski photo result could not be stored", exc_info=True)
             card.fallback = True
+            card.edit_state = "kept"
     else:
         card.fallback = True
+        card.edit_state = "kept"
     card.save()
     return card
 
@@ -259,8 +366,10 @@ def _enqueue_edit(card_id):
     try:
         from competition.tasks import finish_ski_card
         finish_ski_card.delay(card_id)
+        return True
     except Exception:
         logger.exception("Ski card edit could not be queued for %s", card_id)
+        return False
 
 
 def _refresh_feed(card):
@@ -356,9 +465,22 @@ def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer
     if editor is None and writer is None:
         card.body = fallback_line(kind, names=names, resort=resort, language=language)
         card.fallback = True
+        card.edit_state = "pending"
+        if kind == "hut":
+            try:
+                card.source.open("rb")
+                try:
+                    original = card.source.read()
+                finally:
+                    card.source.close()
+                _stamp_card(card, original)
+            except Exception:
+                logger.exception("Hut postcard stamp failed for card %s", card.pk)
         card.save()
         _safe_post_feed(campaign, card, users, post, kind)
-        _enqueue_edit(card.id)
+        if not _enqueue_edit(card.id):
+            card.edit_state = "kept"
+            card.save(update_fields=["edit_state"])
         return card
 
     _compose(card, users, editor=editor, writer=writer)
@@ -398,9 +520,26 @@ def coronate_if_ready(campaign, settlement, *, editor=None, writer=None):
     )
 
 
+def _postcard_joke(card):
+    if card.kind != "hut":
+        return None
+    try:
+        from .postcard_jokes import joke_for
+        language = "en"
+        try:
+            _, language = _coach_voice(card.campaign)
+        except Exception:
+            language = "en"
+        return joke_for(card.campaign, card.user, card.resort_day, language)
+    except Exception:
+        logger.warning("Ski card %s joke could not be built", card.pk, exc_info=True)
+        return None
+
+
 def card_payload(card, competition_id):
     base = f"/api/competition/{competition_id}/skiweek/cards/{card.id}/image/"
     show_original = card.fallback or not _readable(card.result)
+    stamped = card.kind == "hut" and _readable(card.result)
     day = card.resort_day.isoformat() if card.resort_day else ""
     subjects = []
     try:
@@ -410,13 +549,27 @@ def card_payload(card, competition_id):
         ]
     except Exception:
         logger.warning("Ski card %s subjects could not be read", card.pk, exc_info=True)
+    resort = ""
+    challenge = ""
+    try:
+        resort = card.campaign.resort_name or ""
+        challenge = card.campaign.competition.name or ""
+    except Exception:
+        logger.warning("Ski card %s place could not be read", card.pk, exc_info=True)
     return {
         "id": card.id,
         "kind": card.kind,
         "resort_day": day,
+        "place": resort,
+        "challenge": challenge,
+        "joke": _postcard_joke(card),
         "body": card.body or "",
         "fallback": bool(show_original),
-        "image": base + ("?which=source" if show_original else ""),
+        "edit": "ready" if not show_original else ("pending" if card.edit_state == "pending" else "kept"),
+        # A hut postcard always shows the stamped picture once it exists,
+        # so the date is on screen before the AI edit finishes.
+        "image": base if stamped else base + ("?which=source" if show_original else ""),
+        "download": base if stamped else base + ("?which=source" if show_original else ""),
         "original": base + "?which=source",
         "subjects": subjects,
         "user_id": card.user_id,
@@ -437,8 +590,9 @@ def cards_payload(campaign, user):
             continue
         if card.kind == SkiPhotoCard.KIND_CORONATION and coronation is None:
             coronation = payload
-        elif card.kind == SkiPhotoCard.KIND_HUT and len(huts) < 6:
+        elif card.kind == SkiPhotoCard.KIND_HUT:
             huts.append(payload)
         elif card.kind == SkiPhotoCard.KIND_SPLIT and card.user_id == getattr(user, "id", None) and split is None:
             split = payload
-    return {"coronation": coronation, "huts": huts, "split": split}
+    memories = sorted(huts, key=lambda row: (row.get("resort_day") or "", row.get("id") or 0), reverse=True)
+    return {"coronation": coronation, "huts": memories, "memories": memories, "split": split}
