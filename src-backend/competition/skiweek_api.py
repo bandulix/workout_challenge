@@ -63,6 +63,28 @@ def _error(exc: SkiWeekError):
     return Response(body, status=exc.status)
 
 
+# Fixed sentences. A card error must not send str(exc) to the client.
+_YELLOW_DETAIL = {
+    "not_member": "Join the challenge before using a yellow card.",
+    "missing": "That is not on this ski week.",
+    "not_sambuca": "Only a Sambuca can be carded.",
+    "self": "You can't card your own Sambuca.",
+    "exists": "That Sambuca already has a card.",
+    "reason": "Keep the reason short.",
+    "closed": "That card is already closed.",
+    "accused": "You can't acknowledge a card against yourself.",
+    "voted": "You already acknowledged this card.",
+}
+
+
+def _yellow_error(exc: SkiWeekError):
+    code = exc.code if exc.code in _YELLOW_DETAIL else "invalid"
+    return Response(
+        {"detail": _YELLOW_DETAIL.get(code, "That could not be saved."), "code": code},
+        status=exc.status,
+    )
+
+
 class SkiWeekResortListView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -287,3 +309,43 @@ class SkiWeekMeterView(APIView):
                 return Response({"detail": "That reading could not be shared.", "code": "bad reading"}, status=400)
             return Response({"detail": "That reading could not be shared.", "code": "unknown verdict"}, status=400)
         return Response({"id": message.id}, status=201)
+
+
+class SkiWeekYellowCardView(APIView):
+    """Raise a yellow card on someone else's Sambuca log."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, competition_id, entry_id):
+        from .yellow_card import raise_card
+
+        competition = _member_competition(request, competition_id)
+        campaign = _campaign_or_disabled(competition)
+        if campaign is None:
+            return Response({"detail": "This challenge has no ski week."}, status=404)
+        if _limited(request.user.id, "yellow", 20, 600):
+            return Response({"detail": "Too many cards. Try again in a few minutes.", "code": "rate"}, status=429)
+        try:
+            raise_card(campaign, request.user, entry_id, reason=request.data.get("reason") or "")
+        except SkiWeekError as exc:
+            return _yellow_error(exc)
+        return Response(build_payload(campaign, request.user), status=201)
+
+
+class SkiWeekYellowAckView(APIView):
+    """Acknowledge an open yellow card. Half the base, rounded up, upholds it."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, competition_id, card_id):
+        from .yellow_card import acknowledge
+
+        competition = _member_competition(request, competition_id)
+        campaign = _campaign_or_disabled(competition)
+        if campaign is None:
+            return Response({"detail": "This challenge has no ski week."}, status=404)
+        try:
+            acknowledge(campaign, request.user, card_id)
+        except SkiWeekError as exc:
+            return _yellow_error(exc)
+        return Response(build_payload(campaign, request.user))

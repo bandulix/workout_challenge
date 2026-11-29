@@ -158,7 +158,86 @@ function pillValue(row, pill) {
     return Math.round(row.punkte || 0);
 }
 
-export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo, onShareMeter, now = null}) {
+function YellowSipList({sips, viewerId, lang, onRaise, onAck}) {
+    const [draftId, setDraftId] = useState(null);
+    const [reason, setReason] = useState("");
+    const [busy, setBusy] = useState(false);
+    const rows = Array.isArray(sips) ? sips : [];
+    if (!rows.length) return null;
+    async function send(entryId) {
+        if (busy || !onRaise) return;
+        setBusy(true);
+        try {
+            await onRaise(entryId, reason.trim());
+            setDraftId(null);
+            setReason("");
+        } finally {
+            setBusy(false);
+        }
+    }
+    async function ack(cardId) {
+        if (busy || !onAck) return;
+        setBusy(true);
+        try {
+            await onAck(cardId);
+        } finally {
+            setBusy(false);
+        }
+    }
+    return (
+        <section className="ski-sips" aria-label={skiT(lang, "yellowSips")}>
+            <p className="ski-kicker">{skiT(lang, "yellowSips")}</p>
+            <ul>
+                {rows.map((sip) => {
+                    const card = sip.card;
+                    const mine = viewerId != null && Number(sip.user_id) === Number(viewerId);
+                    const open = card?.status === "open";
+                    const upheld = Boolean(sip.discounted || card?.status === "upheld");
+                    return (
+                        <li key={sip.id} className={"ski-sip" + (upheld ? " is-out" : "")} data-sip={sip.id}>
+                            <span className="ski-sip-who">{sip.name || sip.username} · +{sip.amount}</span>
+                            {upheld && <span className="ski-card-badge">{skiT(lang, "yellowBadge")}</span>}
+                            {open && (
+                                <span className="ski-meta">
+                                    {skiT(lang, "yellowVotes", {acks: card.acks, needed: card.needed})}
+                                </span>
+                            )}
+                            {card?.reason ? <span className="ski-sip-reason">{card.reason}</span> : null}
+                            {!card && !mine && onRaise && (
+                                draftId === sip.id ? (
+                                    <span className="ski-sip-draft">
+                                        <input
+                                            value={reason}
+                                            maxLength={140}
+                                            aria-label={skiT(lang, "yellowReason")}
+                                            placeholder={skiT(lang, "yellowReason")}
+                                            onChange={(event) => setReason(event.target.value)}
+                                        />
+                                        <button type="button" disabled={busy} onClick={() => send(sip.id)}>
+                                            {skiT(lang, "yellowSend")}
+                                        </button>
+                                    </span>
+                                ) : (
+                                    <button type="button" className="ski-card-btn" onClick={() => { setDraftId(sip.id); setReason(""); }}>
+                                        {skiT(lang, "yellowCard")}
+                                    </button>
+                                )
+                            )}
+                            {open && !mine && !card.voted && onAck && (
+                                <button type="button" className="ski-card-btn" disabled={busy} onClick={() => ack(card.id)}>
+                                    {skiT(lang, "yellowAck")}
+                                </button>
+                            )}
+                            {open && card.voted && <span className="ski-meta">{skiT(lang, "yellowAcked")}</span>}
+                        </li>
+                    );
+                })}
+            </ul>
+        </section>
+    );
+}
+
+export function ApresBoard({skiweek, lang = "en", viewerId, onUpload, onAdd, onUndo, onRaiseCard, onAckCard, onShareMeter, now = null}) {
     const [scope, setScope] = useState("day");
     const [pill, setPill] = useState("sambuca");
     const listed = scope === "week" ? skiweek?.board?.week : skiweek?.board?.day;
@@ -181,6 +260,13 @@ export function ApresBoard({skiweek, lang = "en", onUpload, onAdd, onUndo, onSha
                     lang={lang}
                 />
             )}
+            <YellowSipList
+                sips={skiweek?.today?.sips}
+                viewerId={viewerId}
+                lang={lang}
+                onRaise={onRaiseCard}
+                onAck={onAckCard}
+            />
             <BreathMeterButton
                 timeZone={skiweek?.timezone}
                 now={now}

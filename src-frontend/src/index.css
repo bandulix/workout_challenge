@@ -1432,6 +1432,15 @@ code {
 .ski-board { list-style: none; margin: 0; padding: 0; position: relative; z-index: 1; }
 .ski-board li { display: flex; gap: 0.7rem; align-items: center; min-height: 44px; }
 .ski-board strong { margin-left: auto; font-variant-numeric: tabular-nums; color: #f4f4f5; }
+.ski-sips { margin: 0.8rem 0 0.2rem; }
+.ski-sips ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.ski-sip { display: flex; flex-wrap: wrap; gap: 0.4rem 0.55rem; align-items: center; min-height: 44px; }
+.ski-sip.is-out .ski-sip-who { text-decoration: line-through; opacity: 0.72; }
+.ski-card-badge { background: #f5c518; color: #1c1404; font-weight: 700; border-radius: 999px; padding: 0.12rem 0.5rem; font-size: 0.72rem; letter-spacing: 0.02em; }
+.ski-card-btn, .ski-sip-draft button { min-height: 36px; border-radius: 999px; padding: 0.2rem 0.7rem; background: transparent; color: #f5c518; border: 1px solid #f5c518; }
+.ski-sip-draft { display: flex; flex-wrap: wrap; gap: 0.35rem; width: 100%; }
+.ski-sip-draft input { flex: 1 1 8rem; min-height: 36px; border-radius: 8px; padding: 0.2rem 0.5rem; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; }
+.ski-sip-reason { flex-basis: 100%; font-size: 0.85rem; color: #d4d4d8; }
 .ski-sheet-back {
   position: fixed; inset: 0; z-index: 80;
   background: rgba(8, 12, 20, 0.72);
