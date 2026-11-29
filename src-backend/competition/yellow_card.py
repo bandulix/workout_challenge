@@ -5,6 +5,7 @@ who raises the card is the first acknowledgement. Half of that base,
 rounded up, upholds the card and drops the drink from scoring.
 """
 
+import logging
 import math
 from datetime import timedelta
 
@@ -23,6 +24,7 @@ FALLBACK_VERDICT = (
     "{name}, you delightful Verräter. The hut has struck that Sambuca from the board."
 )
 REASON_MAX = 140
+logger = logging.getLogger(__name__)
 
 
 def acknowledgement_base(campaign, accused_id):
@@ -63,7 +65,7 @@ def raise_card(campaign, raiser, entry_id, reason=""):
     try:
         entry = SambucaEntry.objects.select_related("user").get(pk=entry_id, campaign=campaign)
     except SambucaEntry.DoesNotExist:
-        raise SkiWeekError("That Sambuca is not on this ski week.", code="missing", status=404)
+        raise SkiWeekError("That Sambuca is not on this ski week.", code="missing", status=404) from None
     if entry.kind != KIND_SAMBUCA:
         raise SkiWeekError("Only a Sambuca can be carded.", code="not_sambuca")
     if entry.user_id == raiser.pk:
@@ -92,7 +94,7 @@ def raise_card(campaign, raiser, entry_id, reason=""):
             )
             SambucaYellowVote.objects.create(card=card, user=raiser)
     except IntegrityError:
-        raise SkiWeekError("That Sambuca already has a card.", code="exists", status=409)
+        raise SkiWeekError("That Sambuca already has a card.", code="exists", status=409) from None
     upheld = _maybe_uphold(card)
     _notify_raised(card)
     if upheld:
@@ -110,7 +112,7 @@ def acknowledge(campaign, voter, card_id):
             .get(pk=card_id, entry__campaign=campaign)
         )
     except SambucaYellowCard.DoesNotExist:
-        raise SkiWeekError("That card is not on this ski week.", code="missing", status=404)
+        raise SkiWeekError("That card is not on this ski week.", code="missing", status=404) from None
     expire_card_if_due(card)
     card.refresh_from_db()
     if card.status != SambucaYellowCard.STATUS_OPEN:
@@ -123,7 +125,7 @@ def acknowledge(campaign, voter, card_id):
         with transaction.atomic():
             SambucaYellowVote.objects.create(card=card, user=voter)
     except IntegrityError:
-        raise SkiWeekError("You already acknowledged this card.", code="voted", status=409)
+        raise SkiWeekError("You already acknowledged this card.", code="voted", status=409) from None
     upheld = _maybe_uphold(card)
     if upheld:
         _notify_upheld(card)
@@ -271,6 +273,7 @@ def _announce(card, body, tag):
                 cooldown_key=f"yellow-push:{participant.pk}:{card.pk}:{tag}",
             )
         except Exception:
+            logger.warning("Yellow card push failed for user %s", participant.pk, exc_info=True)
             continue
     try:
         from drill_instructor.models import DrillInstructorConfig, DrillInstructorMessage
@@ -279,7 +282,7 @@ def _announce(card, body, tag):
         if config is not None and tag == "raised":
             _post_coach_line(config, DrillInstructorMessage.KIND_SKIWEEK, body, send_push=False)
     except Exception:
-        pass
+        logger.warning("Yellow card feed line failed for card %s", card.pk, exc_info=True)
 
 
 def _enqueue_verdict(card):
