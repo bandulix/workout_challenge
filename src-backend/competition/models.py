@@ -793,6 +793,10 @@ class SkiPhotoCard(models.Model):
     result = models.ImageField(upload_to="skiweek/cards/", blank=True)
     body = models.TextField(blank=True, default="")
     fallback = models.BooleanField(default=False)
+    # pending: the original is saved and the AI edit has not finished.
+    # ready: the edited picture replaced the original in the frame.
+    # kept: the edit failed or was not queued; the original stays.
+    edit_state = models.CharField(max_length=8, default="kept")
     refreshed = models.BooleanField(default=False)
     message_id = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

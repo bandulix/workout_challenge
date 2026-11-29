@@ -222,6 +222,7 @@ class DrillInstructorMessage(models.Model):
     KIND_GAP = "gap"
     KIND_DUEL = "duel"
     KIND_SKIWEEK = "skiweek"
+    KIND_METER = "meter"
     KIND_CHOICES = [
         (KIND_ACTIVITY, "Workout comment"),
         (KIND_TEST, "Test message"),
@@ -241,6 +242,7 @@ class DrillInstructorMessage(models.Model):
         (KIND_GAP, "Material standings gap change"),
         (KIND_DUEL, "Duel result, only when both athletes opted in"),
         (KIND_SKIWEEK, "Ski week countdown"),
+        (KIND_METER, "Après meter, a joke"),
     ]
 
     config = models.ForeignKey(

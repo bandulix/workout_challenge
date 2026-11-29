@@ -1,6 +1,6 @@
 import {useNavigationType, useParams, useSearchParams} from 'react-router-dom';
 import React, {useEffect, useMemo, useRef, useState} from "react";
-import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
+import {useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
 import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
@@ -600,7 +600,7 @@ export default function Competition() {
     // The Trail page exists only while the challenge runs an Expedition;
     // a stale ?tab=trail link falls back to the feed.
     const {data: expedition} = useGetExpeditionByCompetitionQuery(id, {skip: !id});
-    const {data: skiweek} = useGetSkiWeekByCompetitionQuery(id, {skip: !id, pollingInterval: pollSlow});
+    const {data: skiweek, refetch: refetchSki} = useGetSkiWeekByCompetitionQuery(id, {skip: !id, pollingInterval: pollSlow});
     const hasTrail = !!expedition?.enabled;
     const hasSki = Boolean(skiweek?.enabled && skiweek.phase !== "prestart");
     const tabs = useMemo(() => challengeTabs(hasTrail, hasSki), [hasTrail, hasSki]);
@@ -617,29 +617,45 @@ export default function Competition() {
     const [logSip] = useLogSkiSipMutation();
     const [undoSip] = useUndoSkiSipMutation();
     const [postCard] = usePostSkiCardMutation();
+    const [postMeter] = usePostSkiMeterMutation();
     const skiUploadLock = useRef(false);
-    // Ski-week labels follow the app UI, which is English. The coach's
-    // generated line is the only string that uses the persona language.
-    const skiLang = "en";
-    async function uploadCard(kind, files) {
+    // Ski-week labels, including what a photo becomes, follow the coach language.
+    const skiLang = skiweek?.language || "en";
+    const photoPending = Boolean(
+        skiweek?.cards?.huts?.some((card) => card?.edit === "pending")
+        || skiweek?.cards?.split?.edit === "pending"
+        || skiweek?.cards?.coronation?.edit === "pending"
+    );
+    useEffect(() => {
+        if (!photoPending) return undefined;
+        const timer = setInterval(() => { refetchSki(); }, 2000);
+        return () => clearInterval(timer);
+    }, [photoPending, refetchSki]);
+    async function uploadCard(kind, files, onStep) {
         // HEIC compression can take a few seconds. A second tap must not
         // start another postcard for the same resort day.
         if (skiUploadLock.current) return;
         skiUploadLock.current = true;
         try {
+            onStep?.("compressing");
             if (!files?.length || files.some((file) => !isAcceptablePhoto(file))) {
-                const error = new Error("Please pick a photo (JPEG, PNG, WebP, GIF or HEIC).");
+                const error = new Error(skiT(skiLang, "photoBadType"));
                 error.code = "bad_type";
                 throw error;
             }
             const body = await buildSkiCardForm(kind, files);
+            onStep?.("uploading");
             await postCard({id, body}).unwrap();
+            onStep?.("editing");
             // The hut card also lands in the coach thread. That cache is
             // a different API slice, so the competition tag refresh does
             // not pull it in on its own.
             dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
+            refetchSki();
         } catch (err) {
-            toast.error(skiCardError(err));
+            const message = skiCardError(err, undefined, skiLang);
+            toast.error(message);
+            throw new Error(message);
         } finally {
             skiUploadLock.current = false;
         }
@@ -647,6 +663,12 @@ export default function Competition() {
     function addSambuca(amount, confirm = false) {
         return logSip({id, amount, kind: "sambuca", confirm}).unwrap().then((result) => {
             dispatch(statsApi.util.invalidateTags(["Stats"]));
+            return result;
+        });
+    }
+    function shareMeter(payload) {
+        return postMeter({id, ...payload}).unwrap().then((result) => {
+            dispatch(drillInstructorApi.util.invalidateTags(["DrillMessage"]));
             return result;
         });
     }
@@ -775,6 +797,7 @@ export default function Competition() {
                         variant={skiweek.phase === "live" ? "live" : "hero"}
                         onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
                         onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
+                        onShareMeter={shareMeter}
                     />
                     )}
                     {skiweek.yesterday && (
@@ -812,7 +835,7 @@ export default function Competition() {
                     const trailPane = <div>{trailPanel}</div>;
                     const apresPane = (
                         <Isolate>
-                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca}/>
+                            <ApresBoard skiweek={skiweek} lang={skiLang} onUpload={uploadCard} onAdd={addSambuca} onUndo={undoSambuca} onShareMeter={shareMeter}/>
                         </Isolate>
                     );
                     const boardPane = (
@@ -868,6 +891,7 @@ export default function Competition() {
                                                     variant={skiweek.phase === "live" ? "live" : "hero"}
                                                     onAddOne={skiweek.phase === "live" ? addSambuca : undefined}
                                                     onUndoOne={skiweek.phase === "live" ? undoSambuca : undefined}
+                                                    onShareMeter={shareMeter}
                                                 />
                                             )}
                                             {skiweek.yesterday && (
@@ -904,7 +928,7 @@ export default function Competition() {
             </div>
             {crownOpen && skiweek?.enabled && (
                 <Isolate fallback={null}>
-                <ChampReveal skiweek={skiweek} lang={skiLang} onClose={() => setCrownOpen(false)} onSelfie={(file) => uploadCard("coronation", [file])}/>
+                <ChampReveal skiweek={skiweek} lang={skiLang} onClose={() => setCrownOpen(false)} onSelfie={(file, onStep) => uploadCard("coronation", [file], onStep)}/>
                 </Isolate>
             )}
             {showRematchForm && competition && isOwner && (

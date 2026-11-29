@@ -245,6 +245,7 @@ const KIND_LABEL = {
     war: "War",
     duel: "Duel",
     skiweek: "Ski week",
+    meter: "Après meter",
 };
 
 function dayLabel(iso) {

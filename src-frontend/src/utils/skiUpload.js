@@ -1,23 +1,25 @@
 import {compressImage} from "./imageCompress";
 import {errText} from "./errors";
+import {skiT} from "./skiI18n";
 
 const SKI_CARD_ERRORS = {
-    already: "You already added that photo for this resort day.",
-    need_two: "Add both the slope photo and the evening photo.",
-    need_photo: "A photo is required.",
-    bad_kind: "That photo could not be saved.",
-    bad_image: "That file is not a photo the server can save.",
-    rate: "Too many photos today. Try again later.",
-    not_champ: "Only a champ can add a coronation selfie.",
-    save_failed: "That photo could not be saved. The rest of the challenge is still here.",
+    already: "photoAlready",
+    need_two: "photoNeedTwo",
+    need_photo: "photoTryAgain",
+    bad_kind: "photoTryAgain",
+    bad_image: "photoBadType",
+    rate: "photoRate",
+    not_champ: "photoTryAgain",
+    save_failed: "photoTryAgain",
+    too_large: "photoTooLarge",
+    bad_type: "photoBadType",
 };
 
-export function skiCardError(err, fallback = "That photo could not be saved. The rest of the challenge is still here.") {
-    if (err?.code && SKI_CARD_ERRORS[err.code]) return SKI_CARD_ERRORS[err.code];
-    if (err?.code === "too_large" || err?.code === "bad_type") return err.message;
-    const code = err?.data?.code;
-    if (code && SKI_CARD_ERRORS[code]) return SKI_CARD_ERRORS[code];
-    return errText(err, fallback);
+export function skiCardError(err, fallback, lang = "en") {
+    const backup = fallback || skiT(lang, "photoTryAgain");
+    const code = err?.code || err?.data?.code;
+    if (code && SKI_CARD_ERRORS[code]) return skiT(lang, SKI_CARD_ERRORS[code]);
+    return errText(err, backup);
 }
 
 // Same ceiling the server enforces (workout_challenge.images._MAX_BYTES).

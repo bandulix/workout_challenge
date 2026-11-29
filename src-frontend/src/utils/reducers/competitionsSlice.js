@@ -56,6 +56,14 @@ export const competitionsApi = createApi({
             }),
             invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}, 'Competition'],
         }),
+        postSkiMeter: builder.mutation({
+            query: ({id, reading, verdict, lang}) => ({
+                url: `competition/${id}/skiweek/meter/`,
+                method: 'POST',
+                body: {reading, verdict, lang},
+            }),
+            invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}],
+        }),
         undoSkiSip: builder.mutation({
             query: ({id, kind}) => ({
                 url: `competition/${id}/skiweek/sips/`,
@@ -105,6 +113,7 @@ export const {
     useGetSkiWeekByCompetitionQuery,
     useLogSkiSipMutation,
     usePostSkiCardMutation,
+    usePostSkiMeterMutation,
     useUndoSkiSipMutation,
     useVoteExpeditionShortcutMutation,
     useAddCompetitionMutation,

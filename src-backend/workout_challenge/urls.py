@@ -37,6 +37,7 @@ from competition.expedition_api import ExpeditionShortcutVoteView, ExpeditionVie
 from competition.skiweek_api import (
     SkiWeekCardImageView,
     SkiWeekCardView,
+    SkiWeekMeterView,
     SkiWeekResortListView,
     SkiWeekSipPhotoView,
     SkiWeekSipView,
@@ -130,6 +131,7 @@ urlpatterns = [
         path('competition/<int:competition_id>/skiweek/', SkiWeekView.as_view(), name='competition-skiweek'),
         path('competition/<int:competition_id>/skiweek/weather/', SkiWeekWeatherView.as_view(), name='competition-skiweek-weather'),
         path('competition/<int:competition_id>/skiweek/sips/', SkiWeekSipView.as_view(), name='competition-skiweek-sips'),
+        path('competition/<int:competition_id>/skiweek/meter/', SkiWeekMeterView.as_view(), name='competition-skiweek-meter'),
         path('competition/<int:competition_id>/skiweek/cards/', SkiWeekCardView.as_view(), name='competition-skiweek-cards'),
         path('competition/<int:competition_id>/skiweek/cards/<int:card_id>/image/', SkiWeekCardImageView.as_view(), name='competition-skiweek-card-image'),
         path('competition/<int:competition_id>/skiweek/sips/<int:entry_id>/photo/', SkiWeekSipPhotoView.as_view(), name='competition-skiweek-sip-photo'),
