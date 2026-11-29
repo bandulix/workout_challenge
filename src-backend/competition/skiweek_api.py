@@ -63,6 +63,28 @@ def _error(exc: SkiWeekError):
     return Response(body, status=exc.status)
 
 
+# Fixed sentences. A card error must not send str(exc) to the client.
+_YELLOW_DETAIL = {
+    "not_member": "Join the challenge before using a yellow card.",
+    "missing": "That is not on this ski week.",
+    "not_sambuca": "Only a Sambuca can be carded.",
+    "self": "You can't card your own Sambuca.",
+    "exists": "That Sambuca already has a card.",
+    "reason": "Keep the reason short.",
+    "closed": "That card is already closed.",
+    "accused": "You can't acknowledge a card against yourself.",
+    "voted": "You already acknowledged this card.",
+}
+
+
+def _yellow_error(exc: SkiWeekError):
+    code = exc.code if exc.code in _YELLOW_DETAIL else "invalid"
+    return Response(
+        {"detail": _YELLOW_DETAIL.get(code, "That could not be saved."), "code": code},
+        status=exc.status,
+    )
+
+
 class SkiWeekResortListView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -306,7 +328,7 @@ class SkiWeekYellowCardView(APIView):
         try:
             raise_card(campaign, request.user, entry_id, reason=request.data.get("reason") or "")
         except SkiWeekError as exc:
-            return _error(exc)
+            return _yellow_error(exc)
         return Response(build_payload(campaign, request.user), status=201)
 
 
@@ -325,5 +347,5 @@ class SkiWeekYellowAckView(APIView):
         try:
             acknowledge(campaign, request.user, card_id)
         except SkiWeekError as exc:
-            return _error(exc)
+            return _yellow_error(exc)
         return Response(build_payload(campaign, request.user))
