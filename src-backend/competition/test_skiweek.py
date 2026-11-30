@@ -217,6 +217,82 @@ class SkiWeekDomainTests(TestCase):
         call_command("backfill_ski_points", competition=self.competition.id, stdout=StringIO())
         self.assertEqual(Points.objects.filter(workout=workout).count(), rows)
 
+    def test_day_and_week_boards_add_activity_points_to_sambuca_and_drop_upheld_cards(self):
+        """Activity points and Sambuca share the day, week, and season totals.
+
+        An upheld yellow card removes only that drink. Backfill of a past
+        activity must show up on the cached leaderboard immediately.
+        """
+        from django.core.management import call_command
+        from django.db.models import Sum
+        from io import StringIO
+
+        from .models import SambucaYellowCard
+        from .skiweek import build_payload
+
+        scored = Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 9), 11),
+            duration=datetime.timedelta(minutes=90), intensity_category=3,
+        )
+        piste = float(Points.objects.filter(
+            workout=scored, goal__competition=self.competition,
+        ).aggregate(total=Sum("points_capped"))["total"] or 0)
+        self.assertGreater(piste, 0)
+        kept = log_sip(self.campaign, self.owner, amount=1, when=_at(datetime.date(2026, 2, 9), 18))
+        struck = log_sip(self.campaign, self.owner, amount=2, when=_at(datetime.date(2026, 2, 9), 19))
+        now = _at(datetime.date(2026, 2, 9), 21)
+        payload = build_payload(self.campaign, self.owner, now=now)
+        day = next(row for row in payload["board"]["day"] if row["user_id"] == self.owner.id)
+        week = next(row for row in payload["board"]["week"] if row["user_id"] == self.owner.id)
+        self.assertEqual(day["piste_points"], round(piste, 2))
+        self.assertEqual(day["sambuca_points"], 15.0)
+        self.assertEqual(day["punkte"], round(piste, 2) + 15.0)
+        self.assertEqual(week["piste_points"], day["piste_points"])
+        self.assertEqual(week["punkte"], day["punkte"])
+
+        SambucaYellowCard.objects.create(
+            entry=struck, raiser=self.mats, accused=self.owner,
+            status=SambucaYellowCard.STATUS_UPHELD,
+            closes_at=now, resolved_at=now,
+        )
+        payload = build_payload(self.campaign, self.owner, now=now)
+        day = next(row for row in payload["board"]["day"] if row["user_id"] == self.owner.id)
+        week = next(row for row in payload["board"]["week"] if row["user_id"] == self.owner.id)
+        self.assertEqual(day["sambuca_points"], 5.0)
+        self.assertEqual(day["piste_points"], round(piste, 2))
+        self.assertEqual(day["punkte"], round(piste, 2) + 5.0)
+        self.assertEqual(week["punkte"], day["punkte"])
+        self.assertEqual(kept.amount, 1)
+
+        stats = get_competition_stats(self.competition.id)
+        row = next(item for item in stats["leaderboard"]["individual"] if item["id"] == self.owner.id)
+        self.assertEqual(row["piste_points"], round(piste, 2))
+        self.assertEqual(row["sambuca_points"], 5.0)
+        self.assertEqual(row["total_capped"], round(piste, 2) + 5.0)
+
+        missing = Workout(
+            user=self.mats, sport_type="Snowboard",
+            start_datetime=_at(datetime.date(2026, 2, 10), 12),
+            duration=datetime.timedelta(minutes=50), intensity_category=2,
+        )
+        missing.save(score=False)
+        client = APIClient()
+        client.force_authenticate(self.owner)
+        cached = client.get(f"/api/stats/{self.competition.id}/")
+        self.assertEqual(cached.status_code, 200)
+        before = next(item for item in cached.json()["leaderboard"]["individual"] if item["id"] == self.mats.id)
+        self.assertIn(before.get("piste_points"), (0, 0.0, None))
+        call_command("backfill_ski_points", competition=self.competition.id, stdout=StringIO())
+        fresh = client.get(f"/api/stats/{self.competition.id}/")
+        after = next(item for item in fresh.json()["leaderboard"]["individual"] if item["id"] == self.mats.id)
+        mats_piste = float(Points.objects.filter(
+            workout=missing, goal__competition=self.competition,
+        ).aggregate(total=Sum("points_capped"))["total"] or 0)
+        self.assertGreater(mats_piste, 0)
+        self.assertEqual(after["piste_points"], round(mats_piste, 2))
+        self.assertEqual(after["total_capped"], round(mats_piste, 2) + float(after.get("sambuca_points") or 0))
+
     def test_points_per_sambuca_is_configurable_and_undo_removes_them(self):
         self.campaign.points_per_sambuca = Decimal("8.00")
         self.campaign.save(update_fields=["points_per_sambuca"])
