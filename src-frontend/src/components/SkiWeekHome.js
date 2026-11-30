@@ -13,7 +13,7 @@ import {
     snowingNow,
     visiblePhase,
 } from "../utils/skiweek";
-import {forecastDay, skiT, unitLabel, weatherName} from "../utils/skiI18n";
+import {forecastDay, skiT, unitLabel, weatherName, yesterdayPisteLine} from "../utils/skiI18n";
 
 function useNow(pinned) {
     const [now, setNow] = useState(() => pinned || new Date());
@@ -206,6 +206,9 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                     <div><span>{skiT(lang, "runs")}</span><strong className="ski-num ski-num-sm">{piste.runs || 0}</strong></div>
                     <div><span>Km</span><strong className="ski-num ski-num-sm">{piste.distance_km || 0}</strong></div>
                 </div>
+                {yesterdayPisteLine(lang, skiweek.today?.yesterday_piste) ? (
+                    <p className="ski-yesterday">{yesterdayPisteLine(lang, skiweek.today?.yesterday_piste)}</p>
+                ) : null}
                 <SnowReport weather={skiweek.weather} lang={lang}/>
                 {lead && (
                     <p className="ski-lead">{skiT(lang, "sambucaLead")} · {lead.username} · {lead.count}{skiweek.live?.tied ? ` · ${skiT(lang, "shared")}` : ""}</p>
