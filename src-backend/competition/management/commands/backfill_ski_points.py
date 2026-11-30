@@ -4,8 +4,8 @@ from competition.models import Points, SkiWeekCampaign
 from competition.scorer import (
     _resync_workout_competition_points,
     competition_covers_workout,
-    trigger_recalc_points,
 )
+from custom_user.point_recalc import bump_stats_generation, trigger_recalc_points
 from workouts.models import Workout
 
 
@@ -24,6 +24,7 @@ class Command(BaseCommand):
             campaigns = campaigns.filter(competition_id=options["competition"])
         added = 0
         seen = 0
+        touched = set()
         for campaign in campaigns:
             competition = campaign.competition
             member_ids = list(competition.user.values_list("pk", flat=True))
@@ -39,8 +40,14 @@ class Command(BaseCommand):
                 after = Points.objects.filter(
                     workout=workout, goal__competition=competition,
                 ).count()
-                added += max(0, after - before)
-        if added:
+                gained = max(0, after - before)
+                added += gained
+                if gained:
+                    touched.add(competition.pk)
+        if touched:
+            # The leaderboard snapshot is keyed by this generation. New
+            # point rows must retire it now, not after the 30s cache TTL.
+            bump_stats_generation(touched)
             trigger_recalc_points()
         self.stdout.write(self.style.SUCCESS(
             f"Checked {seen} ski-week activity(ies); added {added} point row(s)."
