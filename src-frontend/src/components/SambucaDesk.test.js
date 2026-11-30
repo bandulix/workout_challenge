@@ -17,11 +17,11 @@ const skiweek = {
     },
     board: {
         day: [
-            {user_id: 1, username: "Lena", punkte: 40, elevation_m: 1800, sambuca: 4},
-            {user_id: 2, username: "Mats", punkte: 22, elevation_m: 900, sambuca: 4},
+            {user_id: 1, username: "Lena", punkte: 40, piste_points: 18, elevation_m: 1800, sambuca: 4},
+            {user_id: 2, username: "Mats", punkte: 22, piste_points: 2, elevation_m: 900, sambuca: 4},
         ],
         week: [
-            {user_id: 2, username: "Mats", punkte: 80, elevation_m: 3200, sambuca: 9},
+            {user_id: 2, username: "Mats", punkte: 80, piste_points: 35, elevation_m: 3200, sambuca: 9},
         ],
     },
     yesterday: {
@@ -99,10 +99,27 @@ describe("Sambuca desk", () => {
         render(<ApresBoard skiweek={skiweek}/>);
         expect(screen.getByText("Lena")).toBeTruthy();
         fireEvent.click(screen.getByRole("tab", {name: "Piste"}));
-        expect(screen.getByText("1800")).toBeTruthy();
+        expect(screen.getByText("18")).toBeTruthy();
+        expect(screen.queryByText("1800")).toBeNull();
         fireEvent.click(screen.getByRole("button", {name: "Week"}));
         expect(screen.getByText("Mats")).toBeTruthy();
         expect(screen.queryByText("Lena")).toBeNull();
+    });
+
+    it("shows a ski activity's points on the Piste tab when vertical is missing", () => {
+        render(<ApresBoard skiweek={{
+            ...skiweek,
+            board: {
+                day: [{
+                    user_id: 1, username: "Lena", punkte: 55, piste_points: 55,
+                    elevation_m: 0, sambuca: 0, sambuca_points: 0,
+                }],
+                week: [],
+            },
+        }}/>);
+        fireEvent.click(screen.getByRole("tab", {name: "Piste"}));
+        expect(screen.getByText("55")).toBeTruthy();
+        expect(screen.queryByText("0")).toBeNull();
     });
 
     it("keeps the board when one après caption is not text", () => {

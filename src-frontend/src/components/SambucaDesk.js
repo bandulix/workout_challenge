@@ -155,7 +155,9 @@ const PILLS = [
 
 function pillValue(row, pill) {
     if (pill === "sambuca") return row.sambuca;
-    if (pill === "piste") return Math.round(row.elevation_m || 0);
+    // Vertical metres can be 0 on a scored ski log. The Piste tab is the
+    // points, the same number that is already inside the total.
+    if (pill === "piste") return Math.round(row.piste_points || 0);
     return Math.round(row.punkte || 0);
 }
 

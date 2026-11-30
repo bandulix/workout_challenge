@@ -19,6 +19,7 @@ from .models import Competition, Points, SambucaCrown, SambucaEntry, SambucaSett
 from .resorts import ResortError, geocode_alpine, resolve_resort
 from .skiweek import (
     KIND_WATER,
+    build_payload,
     compute_week_awards,
     compose_teaser,
     fetch_weather,
@@ -132,6 +133,19 @@ class SkiWeekDomainTests(TestCase):
         summary = get_competition_rank_summary(self.competition.id, self.owner.id, track_gap_change=False)
         self.assertEqual(summary["my_sambuca_points"], 10.0)
         self.assertEqual(summary["my_points"], summary["my_piste_points"] + 10.0)
+
+    def test_piste_board_points_remain_when_the_ski_log_has_no_vertical(self):
+        Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 9), 11),
+            duration=datetime.timedelta(minutes=70),
+            intensity_category=2,
+        )
+        payload = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 9), 16))
+        row = next(item for item in payload["board"]["day"] if item["user_id"] == self.owner.id)
+        self.assertGreater(row["piste_points"], 0)
+        self.assertEqual(row["elevation_m"], 0.0)
+        self.assertEqual(row["punkte"], row["piste_points"])
 
     def test_manual_ski_day_scores_without_elevation_photo_or_ai(self):
         """A quick log sends duration only. Points come from the goals,
