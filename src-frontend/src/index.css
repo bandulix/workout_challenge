@@ -1236,7 +1236,15 @@ code {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.ski-snow, .ski-coach, .ski-crew, .ski-lead { position: relative; z-index: 1; }
+.ski-snow, .ski-coach, .ski-crew, .ski-lead, .ski-yesterday { position: relative; z-index: 1; }
+.ski-yesterday {
+  margin: 0.35rem 0 0;
+  color: rgba(155, 231, 255, 0.72);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
 .ski-fresh {
   margin: 0.7rem 0 0.35rem;
   color: #f4f4f5;

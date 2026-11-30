@@ -194,6 +194,55 @@ class SkiWeekDomainTests(TestCase):
         self.assertGreater(float(opening_pts or 0), 0)
         self.assertIsNone(before_pts)
 
+    def test_yesterday_piste_uses_the_resort_day_window(self):
+        """Yesterday is the previous resort day, cutoff included.
+
+        A 02:30 session on the calendar morning still belongs to the
+        day that just ended. A run, and a ski day two days back, do not.
+        """
+        from .skiweek import build_payload
+
+        Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 9), 11),
+            duration=datetime.timedelta(hours=4), intensity_category=3,
+            distance=Decimal("38"), elevation_m=Decimal("2340"), runs=12,
+        )
+        Workout.objects.create(
+            user=self.mats, sport_type="Snowboard",
+            start_datetime=_at(datetime.date(2026, 2, 10), 2, 30),
+            duration=datetime.timedelta(minutes=40), intensity_category=2,
+            distance=Decimal("2"), elevation_m=Decimal("100"), runs=1,
+        )
+        Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 10), 12),
+            duration=datetime.timedelta(hours=2), intensity_category=3,
+            distance=Decimal("10"), elevation_m=Decimal("500"), runs=4,
+        )
+        Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 8), 12),
+            duration=datetime.timedelta(hours=2), intensity_category=2,
+            distance=Decimal("9"), elevation_m=Decimal("900"), runs=5,
+        )
+        Workout.objects.create(
+            user=self.noor, sport_type="Run",
+            start_datetime=_at(datetime.date(2026, 2, 9), 15),
+            duration=datetime.timedelta(minutes=30), intensity_category=2,
+            distance=Decimal("8"), elevation_m=Decimal("200"), runs=3,
+        )
+        with override_settings(TIME_ZONE="UTC"):
+            payload = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 10), 16))
+        yesterday = payload["today"]["yesterday_piste"]
+        self.assertEqual(yesterday["elevation_m"], 2440.0)
+        self.assertEqual(yesterday["runs"], 13)
+        self.assertEqual(yesterday["distance_km"], 40.0)
+        self.assertEqual(payload["today"]["piste"]["elevation_m"], 500.0)
+        self.assertNotIn("by_user", yesterday)
+        quiet = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 8), 12))
+        self.assertIsNone(quiet["today"]["yesterday_piste"])
+
     def test_backfill_adds_points_only_when_they_are_missing(self):
         from django.core.management import call_command
         from django.db.models import Sum
