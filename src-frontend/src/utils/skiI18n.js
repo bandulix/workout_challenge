@@ -16,6 +16,9 @@ const COPY = {
         today: "Today",
         vertical: "Vertical",
         runs: "Runs",
+        runOne: "run",
+        runMany: "runs",
+        yesterdayPiste: "Yesterday: {vertical} m · {runs} {runWord} · {km} km",
         open: "Piste open",
         live: "The week is live.",
         snowReport: "Snow report",
@@ -139,6 +142,9 @@ const COPY = {
         today: "Heute",
         vertical: "Höhenmeter",
         runs: "Abfahrten",
+        runOne: "Abfahrt",
+        runMany: "Abfahrten",
+        yesterdayPiste: "Gestern: {vertical} m · {runs} {runWord} · {km} km",
         open: "Piste offen",
         live: "Die Woche läuft.",
         snowReport: "Schneebericht",
@@ -258,6 +264,25 @@ export function skiLocale(language) {
     const code = String(language || "en").toLowerCase();
     if (code.startsWith("de")) return "de";
     return "en";
+}
+
+export function yesterdayPisteLine(language, piste) {
+    if (!piste) return "";
+    const elevation = Math.round(Number(piste.elevation_m) || 0);
+    const runs = Math.round(Number(piste.runs) || 0);
+    const kmRounded = Math.round((Number(piste.distance_km) || 0) * 10) / 10;
+    if (elevation <= 0 && runs <= 0 && kmRounded <= 0) return "";
+    const locale = skiLocale(language) === "de" ? "de-DE" : "en-GB";
+    const vertical = elevation.toLocaleString(locale);
+    const km = Number.isInteger(kmRounded)
+        ? kmRounded.toLocaleString(locale)
+        : kmRounded.toLocaleString(locale, {minimumFractionDigits: 1, maximumFractionDigits: 1});
+    return skiT(language, "yesterdayPiste", {
+        vertical,
+        runs: runs.toLocaleString(locale),
+        runWord: skiT(language, runs === 1 ? "runOne" : "runMany"),
+        km,
+    });
 }
 
 export function skiT(language, key, vars = {}) {

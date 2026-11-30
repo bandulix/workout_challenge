@@ -87,6 +87,22 @@ describe("SkiWeekHome countdown", () => {
         expect(screen.getByText("50")).toBeTruthy();
         expect(screen.getByText("Vertical")).toBeTruthy();
         expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Yesterday/)).toBeNull();
+    });
+
+    it("shows yesterday's piste under today's numbers and hides an empty day", () => {
+        const live = skiweek();
+        live.phase = "live";
+        live.today = {
+            piste: {elevation_m: 800, runs: 4, distance_km: 12},
+            my_points: 20,
+            yesterday_piste: {elevation_m: 2340, runs: 12, distance_km: 38},
+        };
+        const {rerender} = render(<SkiWeekHome skiweek={live} variant="live" now={AT}/>);
+        expect(screen.getByText("Yesterday: 2,340 m · 12 runs · 38 km")).toBeTruthy();
+        live.today = {...live.today, yesterday_piste: null};
+        rerender(<SkiWeekHome skiweek={{...live, today: {...live.today}}} variant="live" now={AT}/>);
+        expect(screen.queryByText(/Yesterday/)).toBeNull();
     });
 
     it("repeats a short teaser on the feed", () => {
