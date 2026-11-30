@@ -294,8 +294,31 @@ export function activityPictures(message) {
     };
 }
 
+export function displayedActivityPicture(message) {
+    // The feed shows the coach's edit. The original stays the fallback
+    // until that edit exists, and if the edit never arrives.
+    const pics = activityPictures(message);
+    if (pics.edit) return {url: pics.edit, kind: "edit", reply: pics.editReply};
+    if (pics.upload) return {url: pics.upload, kind: "upload", reply: pics.uploadReply};
+    return null;
+}
+
+const EDIT_WAIT_MS = 3 * 60 * 1000;
+
+export function activityEditPending(message, now = Date.now()) {
+    const pics = activityPictures(message);
+    if (!pics.upload || pics.edit) return false;
+    const stamp = Date.parse(pics.uploadReply?.posted_at || message?.posted_at || "");
+    if (!Number.isFinite(stamp)) return false;
+    return now - stamp < EDIT_WAIT_MS;
+}
+
+export function feedHasPendingEdit(messages, now = Date.now()) {
+    return (messages || []).some((message) => activityEditPending(message, now));
+}
+
 export function activityBackdropUrl(message) {
-    return activityPictures(message).edit;
+    return displayedActivityPicture(message)?.url || null;
 }
 
 function threadReplies(message) {
@@ -699,69 +722,42 @@ function PictureFrame({src, alt, label, onClick, tall = false}) {
 }
 
 function ActivityPictures({message, name, title, onOpen, tall = false}) {
-    const pics = activityPictures(message);
-    const upload = useProtectedImage(pics.upload, "card");
-    const edit = useProtectedImage(pics.edit, "card");
-    const frames = [];
-    if (upload.src) {
-        frames.push({
-            key: "upload",
-            src: upload.src,
-            label: "Upload",
-            alt: `Upload from ${name}`,
-        });
-    }
-    if (edit.src) {
-        frames.push({
-            key: "edit",
-            src: edit.src,
-            label: "Coach edit",
-            alt: `Coach edit of ${name}'s ${title}`,
-        });
-    }
-    if (!frames.length) return null;
-    const editCaption = cleanBody(pics.editReply?.body);
-    const pair = frames.length > 1;
+    const shown = displayedActivityPicture(message);
+    const picture = useProtectedImage(shown?.url, "card");
+    if (!picture.src || !shown) return null;
+    const edited = shown.kind === "edit";
+    const caption = edited ? cleanBody(shown.reply?.body) : null;
     return (
         <div className={tall ? "" : "mt-3 px-4"}>
-            <div className={pair ? "grid grid-cols-2 gap-2" : ""}>
-                {frames.map((frame, index) => (
-                    <PictureFrame key={frame.key} src={frame.src} alt={frame.alt} label={frame.label}
-                                  tall={tall && !pair} onClick={() => onOpen(index)}/>
-                ))}
-            </div>
-            {editCaption ? (
-                <p className="mt-2 text-sm leading-snug text-muted">{editCaption}</p>
+            <PictureFrame
+                src={picture.src}
+                alt={edited ? `Coach edit of ${name}'s ${title}` : `Photo from ${name}`}
+                label={edited ? "Coach edit" : "Photo"}
+                tall={tall}
+                onClick={() => onOpen(0)}
+            />
+            {caption ? (
+                <p className="mt-2 text-sm leading-snug text-muted">{caption}</p>
             ) : null}
         </div>
     );
 }
 
 function galleryCardsFor(message, name, persona) {
-    const pics = activityPictures(message);
-    const cards = [];
-    if (pics.upload) {
-        cards.push({
-            image: pics.upload,
-            title: "Upload",
-            caption: cleanBody(pics.uploadReply?.body) || `${name}'s photo`,
-            athlete_name: name,
-            thread_id: message.id,
-            thread_reacts: message.reacts,
-        });
-    }
-    if (pics.edit) {
-        cards.push({
-            image: pics.edit,
-            title: "Coach edit",
-            caption: cleanBody(pics.editReply?.body) || `${persona?.name || "Coach"} edited this photo`,
-            athlete_name: name,
-            persona_name: persona?.name || message.persona_name,
-            thread_id: message.id,
-            thread_reacts: message.reacts,
-        });
-    }
-    return cards;
+    const shown = displayedActivityPicture(message);
+    if (!shown) return [];
+    const edited = shown.kind === "edit";
+    return [{
+        image: shown.url,
+        title: edited ? "Coach edit" : "Photo",
+        caption: cleanBody(shown.reply?.body) || (edited
+            ? `${persona?.name || "Coach"} edited this photo`
+            : `${name}'s photo`),
+        athlete_name: name,
+        persona_name: edited ? (persona?.name || message.persona_name) : undefined,
+        thread_id: message.id,
+        thread_reacts: message.reacts,
+    }];
 }
 
 function CoachLine({persona, body}) {
@@ -1016,11 +1012,12 @@ export function CoachCorner({competition, isOwner}) {
     // The Drill Instructor's presence on the competition page: latest
     // coach messages for this competition + a setup CTA for owners.
     const pollFast = usePollingInterval(60000);
+    const [waitForEdit, setWaitForEdit] = useState(false);
     const {data: configs} = useGetDrillConfigsQuery();
     const config = (configs || []).find((c) => c.competition === competition.id) || null;
     const {data: page} = useGetDrillMessagesQuery(
         {competition: competition.id, limit: FEED_PAGE, offset: 0},
-        {pollingInterval: pollFast, skip: !config}
+        {pollingInterval: waitForEdit ? 2000 : pollFast, skip: !config}
     );
     const [fetchMore, {isFetching: moreBusy}] = useLazyGetDrillMessagesQuery();
     const [showConfigModal, setShowConfigModal] = useState(false);
@@ -1042,6 +1039,9 @@ export function CoachCorner({competition, isOwner}) {
     }, [searchParams, isOwner]);
     const cornerRef = React.useRef(null);
     const loaded = messageResults(page);
+    useEffect(() => {
+        setWaitForEdit(feedHasPendingEdit(loaded));
+    }, [page]);
     useSfxObserver(`feed:${competition.id}`, feedSfxItems(loaded), Boolean(page));
     useEffect(() => {
         if (!replyTargetId || !config) return;

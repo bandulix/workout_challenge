@@ -8,7 +8,7 @@ import PersonaAvatar from "../components/PersonaAvatar";
 import PortraitWash from "../components/PortraitWash";
 import CoachVoteBox, {CoachHandover} from "../components/CoachVoteBox";
 import PushOptInCard from "../components/PushOptIn";
-import {ActivityCoachPost} from "../components/competitionChrome";
+import {ActivityCoachPost, feedHasPendingEdit} from "../components/competitionChrome";
 import {messageResults, useGetPersonasQuery, useGetDrillConfigsQuery, useGetDrillMessagesQuery, useGetHallOfRoastsQuery} from "../utils/reducers/drillInstructorSlice";
 import {HallOfRoasts, OrderCard, SquadOrbit, trainedSummary, coachAccentStyle, accentHex} from "../components/gameBits";
 import {usePersonalOrder} from "../components/ReadinessBits";
@@ -209,13 +209,17 @@ function CoachPage() {
         const sorted = [...active].sort((a, b) => new Date(b.last_posted_at || 0) - new Date(a.last_posted_at || 0));
         return sorted[0]?.competition || null;
     }, [configs]);
+    const [waitForEdit, setWaitForEdit] = useState(false);
     const {data: messagesPage} = useGetDrillMessagesQuery(
         // 30, not 15: the pinned daily briefing must stay findable even on
         // a busy day with many activity posts pushing it down the list.
         {competition: heroConfigId, limit: 30, offset: 0},
-        {pollingInterval: pollFast, skip: !heroConfigId},
+        {pollingInterval: waitForEdit ? 2000 : pollFast, skip: !heroConfigId},
     );
     const messages = messageResults(messagesPage);
+    useEffect(() => {
+        setWaitForEdit(feedHasPendingEdit(messages));
+    }, [messagesPage]);
     const [mediaReady, setMediaReady] = useState(false);
     useEffect(() => {
         const id = window.setTimeout(() => setMediaReady(true), 0);

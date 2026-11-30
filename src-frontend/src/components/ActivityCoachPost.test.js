@@ -3,7 +3,7 @@ import React from "react";
 import {cleanup, fireEvent, render, screen} from "@testing-library/react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {Provider} from "react-redux";
-import {ActivityCoachPost, activityPictures} from "./competitionChrome";
+import {ActivityCoachPost, activityPictures, displayedActivityPicture} from "./competitionChrome";
 import store from "../utils/store";
 
 vi.mock("../utils/protectedMedia", () => ({
@@ -81,16 +81,26 @@ describe("activity coach post", () => {
         cleanup();
     });
 
-    it("shows the coach reaction and both the upload and the coach edit", () => {
+    it("shows the coach edit instead of the original upload", () => {
         renderPost();
         expect(screen.getByText("That run looked honest. The hill did not clap.")).toBeTruthy();
-        expect(screen.getByRole("img", {name: "Upload from Charlotte"})).toBeTruthy();
+        expect(screen.queryByRole("img", {name: "Upload from Charlotte"})).toBeNull();
         expect(screen.getByRole("img", {name: "Coach edit of Charlotte's Run"})).toBeTruthy();
         expect(screen.getByText("Posted it. The coach redrew the hill steeper.")).toBeTruthy();
-        expect(activityPictures(activityMessage())).toMatchObject({
-            upload: "/api/drill-instructor/message/21/picture/",
-            edit: "/api/drill-instructor/message/22/picture/",
+        expect(displayedActivityPicture(activityMessage())).toMatchObject({
+            url: "/api/drill-instructor/message/22/picture/",
+            kind: "edit",
         });
+        expect(activityPictures(activityMessage()).upload).toContain("/21/picture/");
+    });
+
+    it("falls back to the original until a coach edit exists", () => {
+        const message = activityMessage();
+        message.replies = message.replies.filter((reply) => reply.kind !== "reaction");
+        renderPost(message);
+        expect(screen.getByRole("img", {name: "Photo from Charlotte"})).toBeTruthy();
+        expect(screen.queryByRole("img", {name: /Coach edit/})).toBeNull();
+        expect(displayedActivityPicture(message).kind).toBe("upload");
     });
 
     it("opens the activity detail with the same coach reaction", () => {
