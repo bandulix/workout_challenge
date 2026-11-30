@@ -34,6 +34,7 @@ from competition.duel_api import (
     DuelRespondView,
 )
 from competition.expedition_api import ExpeditionShortcutVoteView, ExpeditionView
+from competition.hall import HallArchiveView, HallPhotoFileView, HallPhotoListView
 from competition.skiweek_api import (
     SkiWeekCardImageView,
     SkiWeekCardView,
@@ -130,6 +131,9 @@ urlpatterns = [
         path('duels/<int:duel_id>/rematch/', DuelRematchView.as_view(), name='duels-rematch'),
         path('competition/<int:competition_id>/expedition/', ExpeditionView.as_view(), name='competition-expedition'),
         path('skiweek/resorts/', SkiWeekResortListView.as_view(), name='skiweek-resorts'),
+        path('hall/archive/', HallArchiveView.as_view(), name='hall-archive'),
+        path('hall/photos/', HallPhotoListView.as_view(), name='hall-photos'),
+        path('hall/photos/<str:kind>/<int:pk>/', HallPhotoFileView.as_view(), name='hall-photo'),
         path('competition/<int:competition_id>/skiweek/', SkiWeekView.as_view(), name='competition-skiweek'),
         path('competition/<int:competition_id>/skiweek/weather/', SkiWeekWeatherView.as_view(), name='competition-skiweek-weather'),
         path('competition/<int:competition_id>/skiweek/sips/', SkiWeekSipView.as_view(), name='competition-skiweek-sips'),

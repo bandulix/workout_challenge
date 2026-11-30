@@ -1,8 +1,9 @@
-import {useNavigationType, useParams, useSearchParams} from 'react-router-dom';
+import {Navigate, useNavigationType, useParams, useSearchParams} from 'react-router-dom';
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {useAckYellowCardMutation, useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useRaiseYellowCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
+import {isChallengeEnded} from "../utils/challengeArchive";
 import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
 import {
     Trophy,
@@ -788,6 +789,9 @@ export default function Competition() {
             errorMsg={errText(competitionError, 'Could not load this challenge. Please try again.')}/></PageWrapper>;
     }
 
+    if (!competitionLoading && competition && isChallengeEnded(competition.end_date)) {
+        return <Navigate to={`/hall?challenge=${id}`} replace />;
+    }
 
     return (
         <PageWrapper>

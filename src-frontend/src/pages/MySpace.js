@@ -15,13 +15,13 @@ import lodSumby from 'lodash/sumBy';
 import lodUniqby from 'lodash/uniqBy';
 import {useGetUserByIdQuery, usersApi} from "../utils/reducers/usersSlice";
 import {useGetCompetitionsQuery} from "../utils/reducers/competitionsSlice";
-import {getArchivedChallengeIds, archiveChallenge, restoreChallenge, isChallengeEnded} from "../utils/challengeArchive";
+import {isChallengeEnded} from "../utils/challengeArchive";
 import CompetitionArchiveRow from "../components/CompetitionArchiveRow";
 import {useGetDrillConfigsQuery} from "../utils/reducers/drillInstructorSlice";
 import {WorkoutCoachNote} from "../components/competitionChrome";
 import CompetitionForm from "../forms/competitionForm";
 import PersonalGoalsForm from "../forms/personalGoalsForm";
-import {useLocation, useNavigate, useNavigationType, useSearchParams} from "react-router-dom";
+import {Link, useLocation, useNavigate, useNavigationType, useSearchParams} from "react-router-dom";
 import JoinCompetitionForm from "../forms/joinCompetitionForm";
 import SettingsForm from "../forms/settingsForm";
 import {LinkStravaScreen} from "./HowTo";
@@ -397,23 +397,7 @@ function WorkoutsBox({workouts, user, setLinkStrava, summary}) {
 
 function CompetitionsBox({competitions, setJoinCompetition}) {
     const [showEditCompetitionModal, setShowEditCompetitionModal] = useState(false);
-    const [archivedIds, setArchivedIds] = useState(() => new Set(getArchivedChallengeIds()));
-    const visibleCompetitions = competitions.filter(competition =>
-        !archivedIds.has(String(competition.id)) || !isChallengeEnded(competition.end_date),
-    );
-    const archivedCompetitions = competitions.filter(competition =>
-        archivedIds.has(String(competition.id)) && isChallengeEnded(competition.end_date),
-    );
-
-    function archive(id) {
-        archiveChallenge(id);
-        setArchivedIds(new Set(getArchivedChallengeIds()));
-    }
-
-    function restore(id) {
-        restoreChallenge(id);
-        setArchivedIds(new Set(getArchivedChallengeIds()));
-    }
+    const visibleCompetitions = (competitions || []).filter(competition => !isChallengeEnded(competition.end_date));
 
     return (
         <div className={paneCardClass + " mb-4 h-full md:mb-0"}>
@@ -434,7 +418,6 @@ function CompetitionsBox({competitions, setJoinCompetition}) {
                         <CompetitionArchiveRow
                             key={competition.id}
                             competition={competition}
-                            onArchive={archive}
                         />
                     ))}
                 </ul>
@@ -444,26 +427,9 @@ function CompetitionsBox({competitions, setJoinCompetition}) {
                 </p>
             )}
 
-            {archivedCompetitions.length > 0 && (
-                <details className="mt-3 rounded-xl border border-gray-200 px-3 py-2 dark:border-ink-700">
-                    <summary className="cursor-pointer py-2 text-sm font-semibold">
-                        Archived challenges ({archivedCompetitions.length})
-                    </summary>
-                    <p className="pb-2 text-xs text-gray-500 dark:text-gray-400">
-                        Archiving only hides a completed challenge from this browser. It does not delete or change challenge, score, or Echo history.
-                    </p>
-                    <ul className="divide-y divide-ink-700/60">
-                        {archivedCompetitions.map(competition => (
-                            <CompetitionArchiveRow
-                                key={competition.id}
-                                competition={competition}
-                                archived
-                                onRestore={restore}
-                            />
-                        ))}
-                    </ul>
-                </details>
-            )}
+            <Link to="/hall" className="mt-3 inline-flex min-h-[44px] items-center text-sm font-bold text-volt-700 dark:text-volt-300">
+                Hall of Roasts
+            </Link>
 
             {showEditCompetitionModal && (
                 <CompetitionForm setModalState={setShowEditCompetitionModal}/>

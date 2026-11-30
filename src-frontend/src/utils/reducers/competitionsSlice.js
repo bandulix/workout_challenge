@@ -37,7 +37,23 @@ export const competitionsApi = createApi({
             }),
             providesTags: (result, error, id) => [{type: 'Competition', id}],
         }),
+        getHallArchive: builder.query({
+            query: () => ({url: 'hall/archive/', method: 'GET'}),
+            providesTags: ['Competition'],
+        }),
+        getHallPhotos: builder.query({
+            query: ({offset = 0, limit = 24, competition} = {}) => ({
+                url: 'hall/photos/',
+                method: 'GET',
+                params: {
+                    offset,
+                    limit,
+                    ...(competition ? {competition} : {}),
+                },
+            }),
+        }),
         logSkiSip: builder.mutation({
+
             query: ({id, amount, kind, confirm}) => ({
                 url: `competition/${id}/skiweek/sips/`,
                 method: 'POST',
@@ -126,6 +142,8 @@ export const {
     useGetCompetitionByIdQuery,
     useGetExpeditionByCompetitionQuery,
     useGetSkiWeekByCompetitionQuery,
+    useGetHallArchiveQuery,
+    useLazyGetHallPhotosQuery,
     useLogSkiSipMutation,
     usePostSkiCardMutation,
     usePostSkiMeterMutation,

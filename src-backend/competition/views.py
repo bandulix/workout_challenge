@@ -35,7 +35,17 @@ class CompetitionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         # return all competitions the user is owner of or a participant of
         #time.sleep(3)  # throttle for testing
-        return Competition.objects.filter(Q(owner=self.request.user) | Q(user=self.request.user)).distinct().select_related('expedition', 'skiweek').prefetch_related('user', 'activitygoal_set').order_by('-end_date', '-start_date', '-id')
+        qs = Competition.objects.filter(Q(owner=self.request.user) | Q(user=self.request.user)).distinct().select_related('expedition', 'skiweek').prefetch_related('user', 'activitygoal_set').order_by('-end_date', '-start_date', '-id')
+        # Ended challenges leave the live list on their own. Detail and
+        # other actions still resolve them for members.
+        if getattr(self, "action", None) == "list":
+            scope = (self.request.query_params.get("scope") or "active").lower()
+            today = timezone.localdate()
+            if scope == "archived":
+                qs = qs.filter(end_date__lt=today)
+            elif scope != "all":
+                qs = qs.exclude(end_date__lt=today)
+        return qs
 
     def perform_create(self, serializer):
         # when creating a new competition, set the owner to the request user

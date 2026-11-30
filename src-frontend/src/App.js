@@ -35,6 +35,7 @@ const Competition = lazy(() => import("./pages/Competition"));
 const Coach = lazy(() => import("./pages/Coach"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
 const Duel = lazy(() => import("./pages/Duel"));
+const Hall = lazy(() => import("./pages/Hall"));
 
 
 function RememberPath() {
@@ -173,6 +174,9 @@ function AppShell() {
                 } />
                 <Route path="coach" element={
                     <RequireAuth><Suspense fallback={<RouteFallback/>}><Coach/></Suspense></RequireAuth>
+                } />
+                <Route path="hall" element={
+                    <RequireAuth><Suspense fallback={<RouteFallback/>}><Hall/></Suspense></RequireAuth>
                 } />
 
                 <Route path="admin/site-settings" element={
