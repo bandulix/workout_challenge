@@ -492,9 +492,11 @@ class SkiWeekApiTests(TestCase):
         self.assertEqual(missing.status_code, 404)
 
     def test_counter_confirm_photo_and_weather_endpoint(self):
+        # Before the resort cutoff, "now" still belongs to yesterday.
+        # Start a day early so that sip is inside the competition.
         created = self.client.post("/api/competition/", {
             "name": "Après",
-            "start_date": self.start.isoformat(),
+            "start_date": (self.start - datetime.timedelta(days=1)).isoformat(),
             "end_date": self.end.isoformat(),
             "skiweek_enabled": True,
             "skiweek_resort_slug": "verbier",
