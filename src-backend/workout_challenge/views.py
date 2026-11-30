@@ -44,6 +44,7 @@ class ReleaseVersionView(APIView):
     def get(self, request):
         body = {
             "version": getattr(settings, "APP_VERSION", "dev"),
+            "timezone": settings.TIME_ZONE,
             "changelog": get_release_notes(),
         }
         apk = load_apk_version()

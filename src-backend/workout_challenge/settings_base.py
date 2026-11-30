@@ -14,6 +14,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 import logging
 import datetime, pytz
+from .timezones import resolve_time_zone
 from pathlib import Path
 from urllib.parse import urlparse
 import sentry_sdk
@@ -290,7 +291,7 @@ PASSWORD_RESET_TIMEOUT = 600  # seconds = 10 minutes
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = CELERY_TIMEZONE = os.environ.get("TIME_ZONE", "Europe/London")
+TIME_ZONE = CELERY_TIMEZONE = resolve_time_zone(os.environ.get("TIME_ZONE"))
 TIME_ZONE_OBJ = pytz.timezone(TIME_ZONE)
 
 USE_I18N = True

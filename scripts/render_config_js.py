@@ -14,13 +14,22 @@ Expected output:
 """
 import json
 import os
+import re
 import sys
 
 OUT_PATH = os.environ.get("RUNTIME_CONFIG_OUT", "/usr/share/nginx/html/config.js")
 
+def site_time_zone():
+    raw = os.environ.get("TIME_ZONE", "").strip()
+    if not raw or "${" in raw or not re.fullmatch(r"[A-Za-z0-9_+\-/]{1,64}", raw):
+        return ""
+    return raw
+
+
 config = {
     "REACT_APP_SENTRY_DSN": os.environ.get("SENTRY_DSN", ""),
     "REACT_APP_STRAVA_CLIENT_ID": os.environ.get("STRAVA_CLIENT_ID", ""),
+    "TIME_ZONE": site_time_zone(),
     # Optional convenience for the push opt-in flow. When blank the
     # frontend fetches the key from /api/push/status/ instead, which
     # also covers the auto-generated-keypair case.

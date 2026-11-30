@@ -49,6 +49,12 @@ services:
       #        `docker compose exec workoutchallenge supervisorctl -c /etc/supervisord.conf status`
       #   8000 gunicorn direct - bypasses the nginx security headers;
       #        binds loopback inside the container for nginx only.
+    # .env is loaded into the container as-is. podman-compose expands
+    # ${VAR:-default} with Python's expandvars, which does not understand
+    # the default, so a TIME_ZONE line written that way never reaches
+    # gunicorn or the celery programs in this same container.
+    env_file:
+      - .env
     volumes:
       - django_data:/workout_challenge/src-backend/data
     # Healthcheck so a wedged worker is visible to Docker; cap container
@@ -73,7 +79,9 @@ services:
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY env var is required - see .env.example}
       # DEBUG defaults to false; opt into it explicitly for development.
       - DEBUG=${DEBUG:-false}
-      - TIME_ZONE=${TIME_ZONE:-Europe/London}
+      # From .env via env_file. Not ${TIME_ZONE:-Europe/London}: podman-compose
+      # would leave that placeholder unexpanded and Django would stay on
+      # Europe/London. A blank TIME_ZONE still defaults there in settings.
       - REGISTRATION_TOKEN=${REGISTRATION_TOKEN:-}
       # How long users stay logged in WITHOUT opening the app (rolling
       # window - every app use re-extends it). Default 31 days.

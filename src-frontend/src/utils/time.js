@@ -1,5 +1,7 @@
 // Tiny relative-time helpers for the coach feed ("just now", "2 h ago").
 
+import {getSiteTimeZone} from "./siteTime";
+
 export function timeAgo(iso) {
     if (!iso) return "";
     const then = new Date(iso);
@@ -11,7 +13,11 @@ export function timeAgo(iso) {
     if (h < 24) return `${h} h ago`;
     const d = Math.round(h / 24);
     if (d < 7) return `${d} d ago`;
-    return then.toLocaleDateString(undefined, {day: "numeric", month: "short"});
+    return then.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        timeZone: getSiteTimeZone(),
+    });
 }
 
 export function elapsedSince(iso, now = Date.now()) {

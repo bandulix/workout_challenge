@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react";
 import {Camera, Download, Image as ImageIcon, Minus, Plus, Share2, X} from "lucide-react";
 import {shareText} from "../utils/skiweek";
 import {skiLocale, skiT} from "../utils/skiI18n";
+import {clockHHMM, getSiteTimeZone} from "../utils/siteTime";
 import {fetchProtectedImage, useProtectedImage} from "../utils/protectedMedia";
 import {shareHutPostcard} from "../utils/instagramPostcard";
 import {displayCoachText} from "../utils/coachText";
@@ -602,7 +603,7 @@ export function SambucaSheet({skiweek, busy, onClose, onAdd, onUndo, lang = "en"
                 </div>
                 <ul className="ski-logs">
                     {logs.map((row) => (
-                        <li key={row.id}><span>+{row.amount}</span><span>{row.logged_at?.slice(11, 16)}</span></li>
+                        <li key={row.id}><span>+{row.amount}</span><span>{row.logged_at ? clockHHMM(row.logged_at, skiweek?.timezone || getSiteTimeZone()) : ""}</span></li>
                     ))}
                 </ul>
             </section>
