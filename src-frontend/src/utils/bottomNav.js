@@ -1,6 +1,6 @@
 import React, {Suspense, lazy, useEffect, useState} from "react";
 import {Link, useLocation, useNavigate} from "react-router-dom";
-import {Flag, Home, Plus, User2, Settings, Scale, BadgeHelp, Shield, LogOut, ChevronRight, ChevronUp, Bot, HeartHandshake} from "lucide-react";
+import {Flag, Home, Images, Plus, User2, Settings, Scale, BadgeHelp, Shield, LogOut, ChevronRight, ChevronUp, Bot, HeartHandshake} from "lucide-react";
 // The dock's modal forms are heavy (forms + qrcode + persona editor) and
 // only ever render on demand - lazy-load them out of the entry chunk.
 const WorkoutForm = lazy(() => import("../forms/workoutForm"));
@@ -299,6 +299,7 @@ export default function BottomNav() {
     // Exact path or slash boundary - a bare startsWith("/coach") would
     // also light up on unrelated paths like "/coachella".
     const onCoach = location.pathname === "/coach" || location.pathname.startsWith("/coach/");
+    const onHall = location.pathname === "/hall" || location.pathname.startsWith("/hall/");
     const onAdmin = location.pathname === "/admin" || location.pathname.startsWith("/admin/");
 
     // The coach's face in the centre of the bar: persona of the most
@@ -427,6 +428,7 @@ export default function BottomNav() {
                             </span>
                         </Link>
                         <NavLink to="/dashboard" icon={Home} label="Home" isActive={onDashboard} onClick={closeSheets}/>
+                        <NavLink to="/hall" icon={Images} label="Hall" isActive={onHall} onClick={closeSheets}/>
                         <NavLink
                             to="#"
                             icon={Flag}
@@ -518,6 +520,7 @@ export default function BottomNav() {
                     {sheetOpen && <div className="mx-5 h-px shrink-0 bg-ink-950/10 dark:bg-white/10" aria-hidden="true"/>}
                     <div className="relative flex items-stretch justify-around px-1 py-0.5 md:gap-1 md:px-4">
                     <NavLink to="/dashboard" icon={Home} label="Home" isActive={onDashboard} onClick={closeSheets}/>
+                    <NavLink to="/hall" icon={Images} label="Hall" isActive={onHall} onClick={closeSheets}/>
 
                     <NavLink
                         to="#"
