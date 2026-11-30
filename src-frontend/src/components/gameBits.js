@@ -543,7 +543,7 @@ export function HallOfRoasts({cards, persona}) {
 
     if (!cards || cards.length === 0) {
         return (
-            <div>
+            <div id="hall-of-roasts">
                 <PaneHead title="Hall of roasts" hint="Newest remixed photos"/>
                 <article className={paneCardClass}>
                     <EmptyState persona={persona} title="Empty for now"
@@ -559,7 +559,7 @@ export function HallOfRoasts({cards, persona}) {
 
     const spotlight = [...newest, ...topReacted];
     return (
-        <div>
+        <div id="hall-of-roasts">
             <PaneHead title="Hall of roasts" hint="Newest + most reacted remixes"/>
             <div className="mb-3">
                 <Segmented value={range} onChange={setRange} options={HALL_RANGES} label="Hall of roasts period"/>

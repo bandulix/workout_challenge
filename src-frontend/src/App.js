@@ -1,5 +1,6 @@
 import React, {Suspense, lazy, useEffect} from "react";
 import {BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate} from "react-router-dom";
+import {COACH_HALL} from "./utils/hallRoute";
 import {BeatLoader} from "react-spinners";
 import {rememberPath} from "./utils/lastPath";
 import {rememberLastCompetition} from "./utils/challenge";
@@ -35,7 +36,10 @@ const Competition = lazy(() => import("./pages/Competition"));
 const Coach = lazy(() => import("./pages/Coach"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
 const Duel = lazy(() => import("./pages/Duel"));
-const Hall = lazy(() => import("./pages/Hall"));
+
+function HallRedirect() {
+    return <Navigate to={COACH_HALL} replace />;
+}
 
 
 function RememberPath() {
@@ -176,7 +180,7 @@ function AppShell() {
                     <RequireAuth><Suspense fallback={<RouteFallback/>}><Coach/></Suspense></RequireAuth>
                 } />
                 <Route path="hall" element={
-                    <RequireAuth><Suspense fallback={<RouteFallback/>}><Hall/></Suspense></RequireAuth>
+                    <RequireAuth><HallRedirect/></RequireAuth>
                 } />
 
                 <Route path="admin/site-settings" element={
