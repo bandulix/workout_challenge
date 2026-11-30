@@ -1,6 +1,7 @@
 import datetime
 from unittest import mock
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
@@ -385,9 +386,30 @@ class ReleaseVersionEndpointTests(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn("version", data)
+        self.assertEqual(data["timezone"], settings.TIME_ZONE)
+        self.assertNotIn("${", data["timezone"])
         self.assertIn("changelog", data)
         self.assertIn("heading", data["changelog"])
         self.assertIn("sections", data["changelog"])
+
+    def test_unexpanded_compose_placeholder_stays_on_london(self):
+        from workout_challenge.timezones import resolve_time_zone
+        self.assertEqual(resolve_time_zone("${TIME_ZONE:-Europe/London}"), "Europe/London")
+        self.assertEqual(resolve_time_zone(""), "Europe/London")
+        self.assertEqual(resolve_time_zone("Europe/Zurich"), "Europe/Zurich")
+        self.assertEqual(resolve_time_zone("Not/AZone"), "Europe/London")
+
+    def test_align_beat_timezone_follows_the_site_zone(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django_celery_beat.models import CrontabSchedule
+        cron = CrontabSchedule.objects.create(
+            minute="0", hour="8", day_of_week="*", day_of_month="*", month_of_year="*", timezone="UTC",
+        )
+        with override_settings(TIME_ZONE="Europe/Zurich"):
+            call_command("align_beat_timezone", stdout=StringIO())
+        cron.refresh_from_db()
+        self.assertEqual(getattr(cron.timezone, "key", str(cron.timezone)), "Europe/Zurich")
 
     def test_version_defaults_to_dev(self):
         response = self.client.get("/api/version/")

@@ -15,6 +15,7 @@ import {usePersonalOrder} from "../components/ReadinessBits";
 import {useGetCompetitionsQuery} from "../utils/reducers/competitionsSlice";
 import {useGetUserByIdQuery} from "../utils/reducers/usersSlice";
 import {timeAgo} from "../utils/time";
+import {calendarKey} from "../utils/siteTime";
 import usePollingInterval from "../utils/usePollingInterval";
 import {usePaneLayout} from "../utils/useWideLayout";
 import {feedSfxItems, hallSfxItems, useSfxObserver} from "../utils/sfx";
@@ -252,9 +253,9 @@ function CoachPage() {
             : [])[0] || null;
         // The owner's daily briefing is pinned under the hero - but only
         // while it is "of the day" (local calendar date), not forever.
-        const today = new Date().toDateString();
+        const today = calendarKey(new Date());
         const briefing = mine.find((m) =>
-            m.kind === "briefing" && new Date(m.posted_at || 0).toDateString() === today) || null;
+            m.kind === "briefing" && calendarKey(m.posted_at || 0) === today) || null;
         return {
             heroPersona: persona,
             heroConfig: cfg,

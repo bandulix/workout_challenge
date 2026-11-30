@@ -11,6 +11,7 @@ import TransferOwnershipForm from "../forms/transferOwnershipForm";
 import DrillInstructorConfigForm from "../forms/drillInstructorConfigForm";
 import ActivityGoalsForm from "../forms/activityGoalsForm";
 import {sportLabelShort} from "../utils/sports";
+import {calendarKey, daysBetweenKeys, getSiteTimeZone} from "../utils/siteTime";
 import {EmptyState, PaneHead, paneCardClass} from "./uiBits";
 import {MissingCard} from "./designBits";
 import {useGetUserByIdQuery} from "../utils/reducers/usersSlice";
@@ -250,18 +251,18 @@ const KIND_LABEL = {
 
 function dayLabel(iso) {
     if (!iso) return "";
-    const then = new Date(iso);
-    const now = new Date();
-    const startThen = new Date(then.getFullYear(), then.getMonth(), then.getDate());
-    const startNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diff = Math.round((startNow - startThen) / 86400000);
+    const zone = getSiteTimeZone();
+    const thenKey = calendarKey(iso, zone);
+    const nowKey = calendarKey(new Date(), zone);
+    const diff = daysBetweenKeys(nowKey, thenKey);
     if (diff === 0) return "Today";
     if (diff === 1) return "Yesterday";
-    return then.toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString(undefined, {
         weekday: "short",
         month: "short",
         day: "numeric",
-        ...(then.getFullYear() !== now.getFullYear() ? {year: "numeric"} : {}),
+        timeZone: zone,
+        ...(thenKey.slice(0, 4) !== nowKey.slice(0, 4) ? {year: "numeric"} : {}),
     });
 }
 

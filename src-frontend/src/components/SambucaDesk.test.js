@@ -7,6 +7,7 @@ afterEach(cleanup);
 
 const skiweek = {
     resort: {name: "Zermatt"},
+    timezone: "Europe/Zurich",
     today: {
         sambuca_mine: 4,
         logs: [
@@ -66,6 +67,19 @@ describe("Sambuca desk", () => {
         await act(async () => { screen.getByRole("button", {name: "Undo last"}).click(); });
         expect(onUndo).toHaveBeenCalledTimes(1);
         expect(screen.getByText("7")).toBeTruthy();
+    });
+
+    it("prints a sip in the resort zone instead of the UTC digits", () => {
+        render(<SambucaSheet skiweek={{
+            ...skiweek,
+            timezone: "Europe/Zurich",
+            today: {
+                sambuca_mine: 1,
+                logs: [{id: 1, kind: "sambuca", amount: 1, logged_at: "2026-02-09T20:10:00Z"}],
+            },
+        }} onClose={vi.fn()} onAdd={vi.fn()} onUndo={vi.fn()}/>);
+        expect(screen.getByText("21:10")).toBeTruthy();
+        expect(screen.queryByText("20:10")).toBeNull();
     });
 
     it("adds from the quick buttons and undoes the last entry", () => {

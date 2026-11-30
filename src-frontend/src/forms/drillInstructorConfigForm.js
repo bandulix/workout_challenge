@@ -13,6 +13,7 @@ import PersonaAvatar from "../components/PersonaAvatar";
 import {confirmAction, notice} from "../utils/dialogs";
 import {toast} from "../utils/toasts";
 import {errText} from "../utils/errors";
+import {getSiteTimeZone} from "../utils/siteTime";
 import {clearBodyScrollLock} from "../utils/overlay";
 import {PersonaEditModal} from "./drillInstructorPersonaModal";
 import {
@@ -204,7 +205,7 @@ export default function DrillInstructorConfigForm({competition, setModalState}) 
                 {existing && (
                     <p className="text-[11px] text-gray-500 dark:text-gray-400 px-0.5">
                         {existing.messages_posted ?? 0} {(existing.messages_posted === 1) ? "message" : "messages"} posted
-                        {existing.last_posted_at && <> · last {new Date(existing.last_posted_at).toLocaleString()}</>}
+                        {existing.last_posted_at && <> · last {new Date(existing.last_posted_at).toLocaleString(undefined, {timeZone: getSiteTimeZone()})}</>}
                     </p>
                 )}
                 {existing?.last_error && (

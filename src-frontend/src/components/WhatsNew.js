@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from "react";
 import {PartyPopper, Sparkles} from "lucide-react";
 import {Modal} from "../forms/basicComponents";
 import {apiUrl, isNativeApp} from "../utils/platform";
+import {setSiteTimeZone} from "../utils/siteTime";
 
 function athleteBullets(notes) {
     const skip = /operator|flower|loopback|secret at rest|crowdsec|nginx/i;
@@ -66,6 +67,7 @@ function WhatsNew() {
                 const res = await fetch(apiUrl("/version/"), {cache: "no-store"});
                 if (!res.ok) return;
                 const data = await res.json();
+                if (data?.timezone) setSiteTimeZone(data.timezone);
                 const version = (data?.version || "").trim();
                 if (!version || version === "dev") return;
 

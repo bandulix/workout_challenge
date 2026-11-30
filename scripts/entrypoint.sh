@@ -58,6 +58,11 @@ fi
 echo "entrypoint: applying migrations..."
 su app -s /bin/sh -c "python3 manage.py migrate --noinput"
 
+# Beat rows keep the timezone they were created with. Point them at the
+# TIME_ZONE this container actually booted with, including celery beat.
+echo "entrypoint: aligning periodic tasks to TIME_ZONE..."
+su app -s /bin/sh -c "python3 manage.py align_beat_timezone"
+
 # Static files for the admin / DRF browsable API.
 echo "entrypoint: collecting static files..."
 python3 manage.py collectstatic --noinput || true
