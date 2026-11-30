@@ -734,6 +734,23 @@ def piste_totals(campaign, day):
     }
 
 
+def yesterday_piste(campaign, day):
+    """Group piste totals for the previous resort day.
+
+    ``day`` is already the resort day (cutoff applied). A session before
+    today's cutoff still belongs to yesterday, the same window the score uses.
+    """
+    totals = piste_totals(campaign, day - datetime.timedelta(days=1))
+    summary = {
+        "elevation_m": totals["elevation_m"],
+        "runs": totals["runs"],
+        "distance_km": totals["distance_km"],
+    }
+    if summary["elevation_m"] <= 0 and summary["runs"] <= 0 and summary["distance_km"] <= 0:
+        return None
+    return summary
+
+
 def workout_points_between(competition_id, start, end):
     Points = apps.get_model("competition", "Points")
     from django.db.models import Q
@@ -916,6 +933,7 @@ def build_payload(campaign, user, *, now=None, getter=None):
             # Goal points for this resort day. Vertical can be 0 on a
             # manual log that never sent elevation; this is the score.
             "my_points": round(float(mine_today["punkte"]), 2) if mine_today else 0.0,
+            "yesterday_piste": yesterday_piste(campaign, day),
         },
         "live": {
             "resort_day": day.isoformat(),
