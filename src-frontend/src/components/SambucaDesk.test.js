@@ -132,88 +132,18 @@ describe("Sambuca desk", () => {
                 ],
             },
         }}/>);
-        expect(screen.getByText("The hut is warm.")).toBeTruthy();
+        expect(screen.queryByText("The hut is warm.")).toBeNull();
         expect(screen.getByText("Lena")).toBeTruthy();
-        expect(screen.getByText(/The coach kept your photo/)).toBeTruthy();
         expect(screen.queryByText("[object Object]")).toBeNull();
     });
 
-    it("says who sees a hut photo and a split, and shows an upload error", async () => {
-        const onUpload = vi.fn(() => Promise.reject(new Error("That photo is too large. Choose a smaller one and try again.")));
-        const {act} = await import("@testing-library/react");
-        render(<ApresBoard skiweek={skiweek} onUpload={onUpload}/>);
-        expect(screen.getByText(/posts it to the group feed/)).toBeTruthy();
-        expect(screen.getByText(/only you can see it/i)).toBeTruthy();
-        expect(screen.getByText(/not posted to the group/i)).toBeTruthy();
-        expect(screen.getByText(/during the day/i)).toBeTruthy();
-        expect(screen.getByText(/at Après in the evening/i)).toBeTruthy();
-        const hut = screen.getByLabelText("Hut magic");
-        const file = new File(["jpeg"], "evening.jpg", {type: "image/jpeg"});
-        await act(async () => {
-            fireEvent.change(hut, {target: {files: [file]}});
-        });
-        expect(await screen.findByRole("alert")).toBeTruthy();
-        expect(screen.getByRole("alert").textContent).toMatch(/too large/);
-    });
-
-    it("lets you pick a story or a feed size before anything is posted", () => {
-        render(<ApresBoard skiweek={{
-            ...skiweek,
-            cards: {memories: [{
-                id: 9, kind: "hut", download: "/api/competition/1/skiweek/cards/9/image/",
-                place: "Zermatt", challenge: "Skiwoche E2E", resort_day: "2026-11-29",
-                body: "The hut at Zermatt is warm.", edit: "ready",
-            }]},
-        }}/>);
-        fireEvent.click(screen.getByRole("button", {name: "Share"}));
-        expect(screen.getByText(/Nothing is posted until you confirm/)).toBeTruthy();
-        expect(screen.getByRole("button", {name: /1080×1920/})).toBeTruthy();
-        expect(screen.getByRole("button", {name: /1080×1350/})).toBeTruthy();
-    });
-
-    it("waits for the evening photo before sending the split", async () => {
-        const onUpload = vi.fn(() => Promise.resolve());
-        const {act} = await import("@testing-library/react");
-        render(<ApresBoard skiweek={skiweek} onUpload={onUpload}/>);
-        const slope = screen.getByLabelText("Slope photo");
-        const file = new File(["jpeg"], "slope.jpg", {type: "image/jpeg"});
-        await act(async () => {
-            fireEvent.change(slope, {target: {files: [file]}});
-        });
-        expect(onUpload).not.toHaveBeenCalled();
-        expect(screen.getByRole("status").textContent).toMatch(/1 of 2/);
-        expect(screen.getByLabelText("Preview of your before/after card")).toBeTruthy();
-    });
-
-    it("shows the German explanation and the AI wait on a pending postcard", () => {
-        render(<ApresBoard lang="de" skiweek={{
-            ...skiweek,
-            cards: {huts: [{id: 3, kind: "hut", edit: "pending", fallback: true, body: "Die Hütte ist warm."}]},
-        }}/>);
-        expect(screen.getByText(/Feed der Gruppe/)).toBeTruthy();
-        expect(screen.getByText(/Original bleibt erhalten/)).toBeTruthy();
-        expect(screen.getByRole("status").textContent).toMatch(/Postkarte/);
-    });
-
-    it("does not start a second hut photo while the first is still saving", async () => {
-        let release;
-        const pending = new Promise((resolve) => { release = resolve; });
-        const onUpload = vi.fn(() => pending);
-        const {act} = await import("@testing-library/react");
-        render(<ApresBoard skiweek={skiweek} onUpload={onUpload}/>);
-        const hut = screen.getByLabelText("Hut magic");
-        const file = new File(["jpeg"], "evening.jpg", {type: "image/jpeg"});
-        await act(async () => {
-            fireEvent.change(hut, {target: {files: [file]}});
-        });
-        await act(async () => {
-            fireEvent.change(hut, {target: {files: [file]}});
-        });
-        expect(onUpload).toHaveBeenCalledTimes(1);
-        expect(onUpload).toHaveBeenCalledWith("hut", [file], expect.any(Function));
-        expect(hut.accept).toContain(".heic");
-        expect(hut.disabled).toBe(true);
-        await act(async () => { release(); });
+    it("does not offer slope, evening, hut, or selfie uploads", () => {
+        render(<ApresBoard skiweek={skiweek} onAdd={vi.fn()} onUpload={vi.fn()}/>);
+        expect(screen.queryByLabelText("Hut magic")).toBeNull();
+        expect(screen.queryByLabelText("Slope photo")).toBeNull();
+        expect(screen.queryByLabelText("Evening photo")).toBeNull();
+        expect(screen.queryByLabelText("Fresh selfie")).toBeNull();
+        expect(screen.getByRole("button", {name: "Add one"})).toBeTruthy();
     });
 
     it("raises a card on someone else's sambuca and strikes an upheld one", async () => {

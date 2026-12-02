@@ -191,56 +191,9 @@ class SkiWeekCardView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, competition_id):
-        from .models import SambucaCrown
-        from .ski_photos import SkiPhotoError, create_card
-
-        competition = _member_competition(request, competition_id)
-        campaign = _campaign_or_disabled(competition)
-        if campaign is None:
-            return Response({"detail": "This challenge has no ski week."}, status=404)
-        if _limited(request.user.id, "card", 12, 3600):
-            return Response({"detail": "Too many photos today.", "code": "rate"}, status=429)
-        kind = request.data.get("kind") or ""
-        uploads = []
-        for key in ("image", "image_b"):
-            raw = request.FILES.get(key)
-            if raw is None:
-                continue
-            try:
-                uploads.append(validate_and_reencode_image(raw))
-            except Exception as exc:
-                detail = getattr(exc, "detail", None) or "That photo could not be saved."
-                return Response({"image": detail, "code": "bad_image"}, status=400)
-        users = [request.user]
-        if kind == "coronation":
-            worn = SambucaCrown.objects.filter(
-                settlement__campaign=campaign, user=request.user,
-            ).select_related("settlement").order_by("-settlement__resort_day").first()
-            if worn is None:
-                return Response({"detail": "Only a champ can add a coronation selfie.", "code": "not_champ"}, status=403)
-            users = [crown.user for crown in worn.settlement.crowns.select_related("user")]
-            day = worn.settlement.resort_day
-        else:
-            day = None
-        try:
-            create_card(campaign, kind, users, uploads, day=day)
-        except SkiPhotoError as exc:
-            status = 409 if exc.code == "already" else 400
-            return Response({"detail": exc.code, "code": exc.code}, status=status)
-        except Exception:
-            logger.exception("Ski card save failed")
-            return Response(
-                {"detail": "That photo could not be saved.", "code": "save_failed"},
-                status=500,
-            )
-        try:
-            payload = build_payload(campaign, request.user)
-        except Exception:
-            # The photo is already stored. A broken home payload must not
-            # turn the upload into a failure the client has to retry.
-            logger.exception("Ski week payload failed after a photo save")
-            payload = {"enabled": True, "cards": {"coronation": None, "huts": [], "split": None}}
-        return Response(payload, status=201)
+        # Slope, evening, hut, split and coronation-selfie uploads are gone.
+        # Existing cards stay readable through the image endpoint and the hall.
+        return Response({"detail": "Photo uploads are off.", "code": "removed"}, status=404)
 
 
 def _picture_size(request):

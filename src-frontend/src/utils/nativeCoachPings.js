@@ -18,7 +18,7 @@ import {categoryForCoachKind, pushCategoryOn} from "./pushCategories";
 //   - silent without notification permission or when logged out.
 const LAST_KEY = "wc_last_coach_msg_id";
 const POLL_MS = 90000;
-const NOTIFY_KINDS = new Set(["activity", "push", "nudge", "reaction", "order", "handover", "echo", "claim", "war", "skiweek"]);
+const NOTIFY_KINDS = new Set(["activity", "push", "nudge", "reaction", "handover", "echo", "claim", "war", "skiweek"]);
 
 export function isEligibleCoachKind(kind) {
     return NOTIFY_KINDS.has(kind);
@@ -30,6 +30,7 @@ const NOTIFY_ID = 71001;
 const READINESS_NOTIFY_ID = 71002;
 
 async function maybeMorningOrder() {
+    return;
     try {
         const {store} = await import("./store");
         const {readinessApi} = await import("./reducers/readinessSlice");
@@ -128,6 +129,8 @@ const DUEL_NOTIFY_ID = 71002;
 const DUEL_SEEN_KEY = "wc_duel_ping_seen";
 
 export function startDuelPings() {
+    // Duels are gone. Keep the export so older callers do not throw.
+    return () => {};
     if (!isNativeApp()) return () => {};
 
     let stopped = false;

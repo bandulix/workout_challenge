@@ -160,14 +160,8 @@ export default function RivalCard({model, onPin, onDismiss, onDuel, isPinned = f
                     </button>
                 )}
             </div>
-            {(onDismiss || (onDuel && model.rivalId && ["chasing", "defending", "tied"].includes(model.kind))) && (
+            {onDismiss && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                    {onDuel && model.rivalId && ["chasing", "defending", "tied"].includes(model.kind) && (
-                        <button type="button" onClick={onDuel}
-                                className="min-h-[44px] btn-plate px-4 py-2 text-sm font-bold">
-                            Duel them
-                        </button>
-                    )}
                     {onDismiss && (
                         <button type="button" onClick={onDismiss}
                                 className="min-h-[44px] btn-plate-ink px-4 py-2 text-sm font-semibold">
