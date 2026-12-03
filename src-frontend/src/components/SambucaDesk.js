@@ -527,6 +527,7 @@ function crownDate(iso, lang) {
 }
 
 function crownStyle(lang, slug) {
+    if (String(slug || "").startsWith("platinum")) return skiT(lang, "style_platinum");
     const key = `style_${slug}`;
     const label = skiT(lang, key);
     return label === key ? slug : label;

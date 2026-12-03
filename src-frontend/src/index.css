@@ -1491,6 +1491,16 @@ body.wc-hide-dock .wc-rail { display: none; }
 }
 .ski-crown-date, .ski-crown-style { margin: 0.35rem 0 0; font-size: 0.78rem; color: #d4d4d8; }
 .ski-crown-name { margin: 0.15rem 0 0; font-weight: 650; }
+.crown-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: #f5c518;
+}
+.crown-badge.is-platinum {
+  color: #e7eef8;
+  filter: drop-shadow(0 0 5px rgba(214, 226, 242, 0.9));
+}
 .ski-sheet-num { font-size: 5rem; text-align: center; color: var(--ski-gold); }
 .ski-stepper, .ski-quick { justify-content: center; margin-top: 0.6rem; }
 .ski-logs { margin-top: 0.8rem; }

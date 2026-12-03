@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Fresh selfie under the Sambuca champion.** The champion sheet no longer asks for a new selfie.
 
 ### Added
+- **Sambuca crown on the leaderboard.** Yesterday's crown holders, including a tie, get a crown beside their name. Three resort days in a row (a missed day resets the streak) is platinum: a platinum badge instead of the crown, a varying platinum portrait on that day's crown post, and a platinum coach line. The streak is `crown_streak`.
 - **Sambuca crown gallery.** A ski week shows the last three resort days of champions: date, every tied name, the portrait style, and the crown portrait from the feed post when one exists. A day with no portrait keeps the name and date. A day with no champion says so. Only members of that challenge are listed. `GET /api/competition/<id>/skiweek/crowns/`.
 - **Skiwoche.** A challenge can be a ski week at an Alpine resort: a night-mountain countdown, snow from Open-Meteo, ski sports pinned in the log, optional elevation and runs, a Sambuca counter that scores separately, a shared daily crown, and a finale of weekly awards. The coach writes one short line per countdown beat, in the persona's reply language. Nothing in that copy tells anyone to drink more.
 - **App-wide visual redesign.** Flat surfaces, a volt-only accent for you and earned moments, semantic readiness colours, and one ring component. Dark stays the only theme. The written spec is `docs/design-brief.md`.

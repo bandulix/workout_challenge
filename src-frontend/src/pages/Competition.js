@@ -6,6 +6,7 @@ import {skiT} from "../utils/skiI18n";
 import {isChallengeEnded} from "../utils/challengeArchive";
 import {ApresBoard, ChampReveal, CrownGallery, SkiFinale} from "../components/SambucaDesk";
 import {
+    Crown,
     Trophy,
     UsersRound,
 } from "lucide-react";
@@ -242,6 +243,19 @@ function RankMark({rank}) {
     );
 }
 
+function CrownBadge({kind}) {
+    if (kind !== "crown" && kind !== "platinum") return null;
+    const platinum = kind === "platinum";
+    return (
+        <span
+            className={"crown-badge" + (platinum ? " is-platinum" : "")}
+            aria-label={platinum ? "Platinum champion" : "Sambuca champion"}
+        >
+            <Crown className="h-3.5 w-3.5" aria-hidden="true"/>
+        </span>
+    );
+}
+
 function BoardRow({row, mine, maxScore, onPick, charts = null, bare = false}) {
     const person = row.person;
     const name = mine ? "You" : person.username;
@@ -261,6 +275,7 @@ function BoardRow({row, mine, maxScore, onPick, charts = null, bare = false}) {
                             <Trophy className={"h-3.5 w-3.5 shrink-0 " + (RANK_STYLES[row.rank] || "text-muted")} aria-hidden="true"/>
                         )}
                         <span className="truncate">{name}</span>
+                        <CrownBadge kind={person.crown}/>
                     </span>
                     {row.period === "all" && row.rank != null && person.days_on_rank > 0 && (
                         <span className="block text-xs text-muted">
@@ -433,8 +448,9 @@ export function IndividualLeaderboardBox({stats, userId, feed}) {
                                         <span className={"t-stat text-sm font-bold " + (RANK_STYLES[row.rank] || "text-muted")}>
                                             #{row.rank}
                                         </span>
-                                        <span className="mt-1 w-full truncate text-sm font-semibold">
-                                            {personIdOf(row.person) === userId ? "You" : row.person.username}
+                                        <span className="mt-1 flex w-full items-center justify-center gap-1 truncate text-sm font-semibold">
+                                            <span className="truncate">{personIdOf(row.person) === userId ? "You" : row.person.username}</span>
+                                            <CrownBadge kind={row.person.crown}/>
                                         </span>
                                     </button>
                                 </li>

@@ -89,6 +89,16 @@ describe("IndividualLeaderboardBox", () => {
         expect(screen.getAllByRole("button", {name: /You, rank 2, 200 points/}).length).toBeGreaterThan(0);
     });
 
+    it("marks a crown and a platinum champion beside the name", () => {
+        const mats = athlete(2, "Mats", 80, 1);
+        mats.crown = "crown";
+        const lena = athlete(1, "Lena", 40, 2);
+        lena.crown = "platinum";
+        renderBoard([mats, lena], 1);
+        expect(screen.getAllByLabelText("Sambuca champion").length).toBeGreaterThan(0);
+        expect(screen.getAllByLabelText("Platinum champion").length).toBeGreaterThan(0);
+    });
+
     it("shares a rank when athletes are tied", () => {
         renderBoard([
             athlete(2, "Tom S.B.", 150, 1),
