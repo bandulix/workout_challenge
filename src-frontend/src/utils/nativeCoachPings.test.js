@@ -8,9 +8,11 @@ describe("native coach notification eligibility", () => {
         expect(isEligibleCoachKind("duel")).toBe(false);
     });
 
-    it("keeps positive coach and Echo updates eligible", () => {
-        expect(isEligibleCoachKind("echo")).toBe(true);
-        expect(isEligibleCoachKind("claim")).toBe(true);
+    it("keeps activity comments and the crown post, and skips echo updates", () => {
+        expect(isEligibleCoachKind("activity")).toBe(true);
         expect(isEligibleCoachKind("skiweek")).toBe(true);
+        expect(isEligibleCoachKind("echo")).toBe(false);
+        expect(isEligibleCoachKind("claim")).toBe(false);
+        expect(isEligibleCoachKind("war")).toBe(false);
     });
 });

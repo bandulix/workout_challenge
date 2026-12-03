@@ -1233,13 +1233,10 @@ def post_material_rank_gap_change(self, competition_id, user_id):
         cache.delete(lock_key)
 
 
-@app.task(bind=True, max_retries=2, default_retry_delay=30, time_limit=120)
+@app.task(bind=True, max_retries=0)
 def immortalize_finished_echoes(self):
-    """Immortalize live Echoes whose season has ended (15-min sweep)."""
-    if is_task_already_executing("immortalize_finished_echoes"):
-        return "Task already executing. Skipping."
-    from .echoes import immortalize_finished_echoes as sweep
-    return sweep()
+    """Echo feed updates are off. Stored relics stay; this sweep does not post."""
+    return {"removed": True}
 
 
 @app.task(bind=True, max_retries=2, default_retry_delay=30, time_limit=300)

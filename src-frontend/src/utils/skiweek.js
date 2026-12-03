@@ -35,6 +35,17 @@ export function freshSnowCm(weather) {
     return Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
 }
 
+const SNOW_REPORT = /fresh snow|neuschnee|snow report|schneebericht|on the summit|in the valley|am gipfel|im tal|snowfall|schnee/i;
+
+export function withoutSnowReport(text) {
+    if (!text) return "";
+    return String(text)
+        .split(/(?<=[.!?])\s+/)
+        .filter((part) => !SNOW_REPORT.test(part))
+        .join(" ")
+        .trim();
+}
+
 export function snowingNow(weather) {
     return Boolean(weather?.is_snowing || weather?.mood === "snowing");
 }
@@ -45,7 +56,7 @@ export function shareText(skiweek, now = new Date()) {
     const resort = skiweek?.resort?.name || (german ? "die Alpen" : "the Alps");
     const phase = visiblePhase(skiweek, now);
     const parts = countdownParts(skiweek?.starts_at, now);
-    const fresh = freshSnowCm(skiweek?.weather);
+    const fresh = phase === "prestart" ? freshSnowCm(skiweek?.weather) : null;
     const snowLine = fresh ? ` ${fresh} cm ${german ? "Neuschnee" : "fresh snow"}.` : "";
     if (phase === "live") return `${resort} ${german ? "ist offen" : "is open"}.${snowLine}`;
     if (!parts) return `${resort}${german ? "" : " ski week"}.${snowLine}`;

@@ -805,6 +805,14 @@ class SkiWeekCountdownTests(TestCase):
         self.assertNotIn("sambuca", body.lower())
         self.assertIn("Zermatt", body)
         self.assertIn("12 cm", body)
+        def snowy_kickoff(**kwargs):
+            self.assertIn("Do not mention snow", kwargs["user_prompt"])
+            return "Zermatt is open. 12 cm of fresh snow.", None
+
+        kickoff, kickoff_source, _config = compose_teaser(self.campaign, "kickoff", weather, generator=snowy_kickoff)
+        self.assertEqual(kickoff_source, "llm")
+        self.assertNotIn("snow", kickoff.lower())
+        self.assertIn("open", kickoff.lower())
         self.assertLess(body.lower().count(" cm"), 3)
         self.assertNotIn("freezing", body.lower())
         self.assertNotIn("72", body)
@@ -828,6 +836,14 @@ class SkiWeekCountdownTests(TestCase):
         self.assertNotIn("Three", payload["body"])
         self.assertIn("One day", payload["body"])
         self.assertLess(payload["body"].lower().count(" cm"), 3)
+        SkiWeekTeaser.objects.create(
+            campaign=self.campaign, milestone="kickoff", source="llm",
+            body="Zermatt is open. 12 cm of fresh snow.",
+        )
+        live = coach_teaser_payload(self.campaign, now=_at(datetime.date(2026, 2, 8), 1), weather=weather)
+        self.assertEqual(live["milestone"], "kickoff")
+        self.assertNotIn("snow", live["body"].lower())
+        self.assertIn("open", live["body"].lower())
 
     def test_recent_snowfall_and_opening_days_come_from_the_hourly_feed(self):
         cache.clear()
