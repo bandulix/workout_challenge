@@ -76,6 +76,9 @@ describe("SkiWeekHome countdown", () => {
         rerender(<SkiWeekHome skiweek={skiweek()} now={AT}/>);
         expect(screen.getByText("Piste open")).toBeTruthy();
         expect(screen.queryByRole("timer")).toBeNull();
+        expect(screen.queryByLabelText("Snow report")).toBeNull();
+        expect(screen.queryByText("12 cm fresh snow")).toBeNull();
+        expect(screen.queryByText(/fresh snow/)).toBeNull();
     });
 
     it("shows today's points even when vertical is still zero", () => {
@@ -88,6 +91,9 @@ describe("SkiWeekHome countdown", () => {
         expect(screen.getByText("Vertical")).toBeTruthy();
         expect(screen.getAllByText("0").length).toBeGreaterThan(0);
         expect(screen.queryByText(/Yesterday/)).toBeNull();
+        expect(screen.queryByLabelText("Snow report")).toBeNull();
+        expect(screen.queryByText("12 cm fresh snow")).toBeNull();
+        expect(screen.queryByText("80")).toBeNull();
     });
 
     it("shows yesterday's piste under today's numbers and hides an empty day", () => {

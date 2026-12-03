@@ -73,11 +73,6 @@ app.conf.beat_schedule = {
         "schedule": crontab(minute="5", hour="12"),
         "args": (),
     },
-    "drill_instructor_echo_windows": {
-        "task": "drill_instructor.tasks.immortalize_finished_echoes",
-        "schedule": crontab(minute="*/15"),
-        "args": (),
-    },
     "drill_instructor_weekly_coach_vote": {
         "task": "drill_instructor.tasks.apply_weekly_persona_votes",
         "schedule": crontab(day_of_week="1", minute="15", hour="7"),

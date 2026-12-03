@@ -339,7 +339,6 @@ class BeatScheduleParityTests(TestCase):
     SEEDED = [
         "health_sync",
         "drill_instructor_weekly_coach_vote",
-        "drill_instructor_echo_windows",
         "drill_instructor_assign_dunce",
     ]
     RETIRED_GENERIC_COACH_TASKS = [
@@ -348,6 +347,7 @@ class BeatScheduleParityTests(TestCase):
         "drill_instructor_daily_prompt",
         "drill_instructor_daily_order",
         "drill_instructor_close_order",
+        "drill_instructor_echo_windows",
         "duel_settle",
     ]
 

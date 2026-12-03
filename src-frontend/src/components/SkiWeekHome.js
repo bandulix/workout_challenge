@@ -12,6 +12,7 @@ import {
     shareText,
     snowingNow,
     visiblePhase,
+    withoutSnowReport,
 } from "../utils/skiweek";
 import {forecastDay, skiT, unitLabel, weatherName, yesterdayPisteLine} from "../utils/skiI18n";
 
@@ -92,8 +93,9 @@ function SnowReport({weather, lang}) {
     );
 }
 
-function CoachLine({teaser}) {
-    if (!teaser?.body) return null;
+function CoachLine({teaser, hideSnow = false}) {
+    const body = hideSnow ? withoutSnowReport(teaser?.body) : teaser?.body;
+    if (!body) return null;
     const persona = teaser.persona;
     return (
         <div className="ski-coach">
@@ -104,7 +106,7 @@ function CoachLine({teaser}) {
             )}
             <div>
                 {persona?.name && <p className="ski-coach-name">{persona.name}</p>}
-                <p>{teaser.body}</p>
+                <p>{body}</p>
             </div>
         </div>
     );
@@ -186,8 +188,7 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                 <p className="ski-kicker">{resort}</p>
                 <h2 className="ski-open">{skiT(lang, "open")}</h2>
                 <p className="ski-meta">{skiT(lang, "live")}</p>
-                <SnowReport weather={skiweek.weather} lang={lang}/>
-                <CoachLine teaser={skiweek.coach_teaser}/>
+                <CoachLine teaser={skiweek.coach_teaser} hideSnow/>
             </section>
         );
     }
@@ -209,7 +210,6 @@ export default function SkiWeekHome({skiweek, participants, variant = "hero", no
                 {yesterdayPisteLine(lang, skiweek.today?.yesterday_piste) ? (
                     <p className="ski-yesterday">{yesterdayPisteLine(lang, skiweek.today?.yesterday_piste)}</p>
                 ) : null}
-                <SnowReport weather={skiweek.weather} lang={lang}/>
                 {lead && (
                     <p className="ski-lead">{skiT(lang, "sambucaLead")} · {lead.username} · {lead.count}{skiweek.live?.tied ? ` · ${skiT(lang, "shared")}` : ""}</p>
                 )}

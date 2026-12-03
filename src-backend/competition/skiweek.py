@@ -1130,6 +1130,23 @@ def _fmt_cm(value):
     return f"{number:.1f}"
 
 
+_SNOW_MARKERS = (
+    "fresh snow", "neuschnee", "snow report", "schneebericht",
+    "on the summit", "in the valley", "am gipfel", "im tal",
+    "snowfall", "schnee",
+)
+
+
+def strip_snow_mentions(text):
+    """Drop sentences that quote the snow report. The rest of the line stays."""
+    if not text:
+        return ""
+    import re
+    parts = re.split(r"(?<=[.!?])\s+", str(text).strip())
+    kept = [part for part in parts if not any(marker in part.lower() for marker in _SNOW_MARKERS)]
+    return " ".join(kept).strip()
+
+
 def snow_hook(weather):
     """At most two snow facts, as a short clause. Never a full report."""
     if not weather or not weather.get("available"):
@@ -1171,7 +1188,7 @@ def _days_until(campaign, now):
 
 def fallback_teaser(milestone, resort, weather, *, days=None, language="en"):
     resort_name = resort or "the resort"
-    hook = snow_hook(weather)
+    hook = "" if milestone == "kickoff" else snow_hook(weather)
     lang = "de" if str(language or "en").lower().startswith("de") else "en"
     day_count = 1 if days is None else int(days)
     if lang == "de":
@@ -1251,12 +1268,18 @@ def compose_teaser(campaign, milestone, weather, *, generator=None):
     if generator is None:
         from drill_instructor.llm_client import generate_message
         generator = generate_message
+    snow_line = (
+        "Do not mention snow, snowfall, or a snow report.\n"
+        if milestone == "kickoff"
+        else f"Snow to mention, at most these two facts: {snow_hook(weather) or 'none yet'}.\n"
+    )
     prompt = (
         f"Write one countdown line for the ski week at {resort}.\n"
         f"Moment: {_MILESTONE_LABEL.get(milestone, milestone)}.\n"
-        f"Snow to mention, at most these two facts: {snow_hook(weather) or 'none yet'}.\n"
+        f"{snow_line}"
         "Stay in your persona's voice. One or two short sentences. Name the resort. "
-        "Use at most two snow facts. Do not list every number. "
+        "Use at most two snow facts, and only when the snow line above gives facts. "
+        "Do not list every number. "
         "The time left in the moment line is exact. Do not invent a different number of days. "
         "Do not tell anyone to drink, and do not mention alcohol."
     )
@@ -1271,6 +1294,8 @@ def compose_teaser(campaign, milestone, weather, *, generator=None):
     except Exception:
         logger.info("Ski week teaser model failed", exc_info=True)
         text = None
+    if milestone == "kickoff":
+        text = strip_snow_mentions(text)
     if not _line_is_safe(text) or str(text).lower().count(" cm") > 2:
         return fallback, "fallback", config
     return " ".join(str(text).split())[:400], "llm", config
@@ -1322,6 +1347,8 @@ def coach_teaser_payload(campaign, *, now=None, weather=None):
     else:
         body = fallback_teaser(current, campaign.resort_name, weather, days=days, language=language)
         source, posted = "fallback", False
+    if phase in ("live", "ended"):
+        body = strip_snow_mentions(body)
     return {
         "milestone": current,
         "days_left": days,

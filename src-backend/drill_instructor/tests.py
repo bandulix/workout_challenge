@@ -4782,16 +4782,14 @@ class LegendEchoTests(TestCase):
         self.assertEqual(attach_echo_image(echo.origin_workout, self.config, photo.image), 1)
         echo.refresh_from_db()
         self.assertTrue(echo.image)
-        announcement = DrillInstructorMessage.objects.get(
+        self.assertFalse(DrillInstructorMessage.objects.filter(
             config=self.config, kind=DrillInstructorMessage.KIND_ECHO,
-        )
-        self.assertEqual(announcement.body, echo.narrative)
+        ).exists())
 
         listed = self.client.get("/api/drill-instructor/message/", {"competition": self.competition.id})
         rows = listed.json().get("results", []) if isinstance(listed.json(), dict) else listed.json()
         card = next(row for row in rows if row["id"] == activity.id)
-        self.assertEqual(card["echoes"][0]["id"], echo.id)
-        self.assertEqual(card["echoes"][0]["role"], "earned")
+        self.assertEqual(card["echoes"], [])
         self.assertGreaterEqual(card["athlete_echoes_held"], 1)
         me = self.client.get("/api/user/me/")
         self.assertEqual(me.status_code, 200, me.content)
@@ -4876,8 +4874,7 @@ class LegendEchoTests(TestCase):
         self.assertGreater(echo.metric_value, 45)
         self.assertIsNone(mint_echo(beat, self.config))
         self.assertTrue(DogTag.objects.filter(user=self.nina, slug="echo_slayer").exists())
-        # The takeover is called out in the feed.
-        self.assertTrue(DrillInstructorMessage.objects.filter(
+        self.assertFalse(DrillInstructorMessage.objects.filter(
             config=self.config, kind=DrillInstructorMessage.KIND_CLAIM,
         ).exists())
 
@@ -4888,7 +4885,7 @@ class LegendEchoTests(TestCase):
             claim_beaten_echoes(self._workout(self.nina, minutes=60), self.config)
         push.assert_not_called()
 
-    def test_claim_announces_and_pings_both_parties(self):
+    def test_claim_does_not_post_or_ping(self):
         from .echoes import claim_beaten_echoes, mint_echo
         self.config.send_push_on_activity = True
         self.config.save(update_fields=["send_push_on_activity"])
@@ -4896,19 +4893,10 @@ class LegendEchoTests(TestCase):
         with mock.patch("push_notifications.sender.send_push_to_user") as push:
             claimed = claim_beaten_echoes(self._workout(self.nina, minutes=60), self.config)
         self.assertEqual(len(claimed), 1)
-        line = DrillInstructorMessage.objects.get(
+        self.assertFalse(DrillInstructorMessage.objects.filter(
             config=self.config, kind=DrillInstructorMessage.KIND_CLAIM,
-        )
-        self.assertIn("@Nina took @Alex's Run Echo", line.body)
-        self.assertIn("60 min is the mark now", line.body)
-        # The loser learns they lost the relic; the winner gets the mark.
-        self.assertEqual(push.call_count, 2)
-        loser_call, winner_call = push.call_args_list
-        self.assertEqual(loser_call[0][0], self.alex)
-        self.assertIn("took your Run Echo", loser_call[1]["body"])
-        self.assertIn("Take it back", loser_call[1]["body"])
-        self.assertEqual(winner_call[0][0], self.nina)
-        self.assertIn("mark to beat", winner_call[1]["body"])
+        ).exists())
+        push.assert_not_called()
 
     def test_three_takeovers_immortalize_the_echo(self):
         """3-defenses rule: a relic that survives three takeovers turns
@@ -4930,10 +4918,9 @@ class LegendEchoTests(TestCase):
         self.assertEqual(echo.status, LegendEcho.STATUS_IMMORTAL)
         self.assertIsNotNone(echo.immortalized_at)
         self.assertTrue(DogTag.objects.filter(user=self.alex, slug="echo_immortal").exists())
-        immortal_line = DrillInstructorMessage.objects.filter(
+        self.assertFalse(DrillInstructorMessage.objects.filter(
             config=self.config, kind=DrillInstructorMessage.KIND_ECHO,
-        ).order_by("-posted_at").first()
-        self.assertIn("IMMORTAL", immortal_line.body)
+        ).exists())
         # Immortal relics are off the board: no more claims.
         self.assertEqual(claim_beaten_echoes(self._workout(self.alex, minutes=120), self.config), [])
 
@@ -5011,8 +4998,7 @@ class LegendEchoTests(TestCase):
         card = DrillInstructorMessageSerializer(
             activity, context={"request": SimpleNamespace(user=self.nina)},
         ).data
-        self.assertEqual(card["echoes"][0]["id"], echo.id)
-        self.assertIsNone(card["echoes"][0]["image"])
+        self.assertEqual(card["echoes"], [])
 
         self.client.force_authenticate(self.nina)
         listed = self.client.get("/api/drill-instructor/echoes/", {"competition": self.competition.id})
@@ -5096,12 +5082,12 @@ class LegendEchoTests(TestCase):
         self.assertEqual(ids, [weaker.id])
         self.assertNotIn(stronger.id, ids)
 
-    def test_echo_windows_periodic_task_seeded(self):
+    def test_echo_windows_periodic_task_is_disabled(self):
         from django_celery_beat.models import PeriodicTask
+        from workout_challenge.celery import app
         task = PeriodicTask.objects.get(name="drill_instructor_echo_windows")
-        self.assertEqual(task.task, "drill_instructor.tasks.immortalize_finished_echoes")
-        self.assertTrue(task.enabled)
-        self.assertEqual(task.crontab.minute, "*/15")
+        self.assertFalse(task.enabled)
+        self.assertNotIn("drill_instructor_echo_windows", app.conf.beat_schedule)
 
     def test_echo_art_upload_endpoint_is_gone(self):
         from .echoes import mint_echo
