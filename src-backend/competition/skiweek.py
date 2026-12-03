@@ -711,11 +711,15 @@ def piste_totals(campaign, day):
         start_datetime__gte=start,
         start_datetime__lt=end,
     )
+    from workouts.ski_distance import downhill_km
     by_user = {}
     elevation = 0.0
     runs = 0
     distance = 0.0
-    for workout in rows.only("user_id", "elevation_m", "runs", "distance"):
+    for workout in rows.only(
+        "user_id", "sport_type", "elevation_m", "runs", "distance", "downhill_km",
+        "strava_id", "garmin_id", "health_id",
+    ):
         bucket = by_user.setdefault(workout.user_id, {"elevation_m": 0.0, "runs": 0, "distance_km": 0.0})
         if workout.elevation_m is not None:
             bucket["elevation_m"] += float(workout.elevation_m)
@@ -723,9 +727,10 @@ def piste_totals(campaign, day):
         if workout.runs is not None:
             bucket["runs"] += int(workout.runs)
             runs += int(workout.runs)
-        if workout.distance is not None:
-            bucket["distance_km"] += float(workout.distance)
-            distance += float(workout.distance)
+        km = downhill_km(workout)
+        if km:
+            bucket["distance_km"] += km
+            distance += km
     return {
         "elevation_m": round(elevation, 1),
         "runs": runs,

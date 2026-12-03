@@ -73,10 +73,11 @@ def _calculate_points_raw(goal, workout, user, factors=None):
         else:
             points = float(workout.kcal) / (goal_target * float(user.scaling_kcal))
     elif goal_metric == 'km':
-        if workout.distance is None or workout.distance == '':
+        km = _km_for_points(goal, workout)
+        if not km:
             points = 0
         else:
-            points = float(workout.distance) / (goal_target * float(user.scaling_distance))
+            points = km / (goal_target * float(user.scaling_distance))
     elif goal_metric == 'kj':
         if workout.kcal is None or workout.kcal == '':
             points = 0
@@ -86,6 +87,17 @@ def _calculate_points_raw(goal, workout, user, factors=None):
         # Explicit instead of an UnboundLocalError on `points` below.
         raise ValueError(f"Unknown goal metric {goal_metric!r} on goal {goal.pk}")
     return quantize_points(points * 100 * sport_factor(workout.sport_type, factors))
+
+
+def _km_for_points(goal, workout):
+    """Ski-week kilometre goals use downhill km. Every other goal uses the session total."""
+    from workouts.ski_distance import SKI_SPORTS, downhill_km, uses_downhill
+    competition = getattr(goal, "competition", None)
+    if uses_downhill(competition) and getattr(workout, "sport_type", None) in SKI_SPORTS:
+        return downhill_km(workout) or 0
+    if workout.distance is None or workout.distance == "":
+        return 0
+    return float(workout.distance)
 
 
 def _local_calendar_day(start):
@@ -286,7 +298,7 @@ def trigger_workout_change(instance, new, changes):
             metric_change_lst.extend(['min'])
         if 'kcal' in changes:
             metric_change_lst.extend(['kcal', 'kj'])
-        if 'distance' in changes:
+        if 'distance' in changes or 'downhill_km' in changes:
             metric_change_lst.extend(['km'])
         if 'sport_type' in changes:
             metric_change_lst.extend(['min', 'num', 'kcal', 'km', 'kj'])

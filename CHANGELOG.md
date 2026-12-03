@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Coach reads the whole thread.** Replies to a feed post now hand the coach the full conversation so far (newest 12 turns), so it answers the thread, not a single line.
 
 ### Changed
+- **Ski-week distance is downhill kilometres.** Today, yesterday, the piste board's `distance_km`, ski-week kilometre scoring, ski-week coach text, and legend-echo distance marks use the downhill length. The session total stays on `Workout.distance` for every other challenge. Imports store descent-segment lengths on `downhill_km` when a ski activity has more than one non-lift segment; otherwise that field matches the session distance. Migration `workouts.0007_workout_downhill_km`.
 - **Reply chips removed.** The "Roast me" and "Plan tomorrow" buttons above the coach reply box are gone. A reply is still a free-text message, and the coach still comments on every workout and still edits a photo.
 - **Season-first Home.** The trail is the first screen: your name, picture and the crew's route percentage above the route graphic, drawn straight on the gym-plate backdrop. Compete and Coach tops sit on the same backdrop with no painted box behind them. A one-time season poster introduces it.
 - **Log in two taps.** The Log sheet replaces the seven-field form: a grid of your recent sports, duration chips, intensity pills, one Save button — date, kcal and distance behind *More*. A saved workout visibly leaves the dock and the trail redraws. Editing an existing workout keeps the full form.

@@ -417,6 +417,10 @@ def workout_to_props(user, ow_workout: dict) -> dict | None:
         "intensity_category": _estimate_intensity(avg_hr, kcal, int(duration_s)),
     }
     props.update(optional_activity_metrics(ow_workout))
+    if sport in _SKI_SPORTS:
+        from workouts.ski_distance import segment_downhill_km
+        laps = segment_downhill_km(ow_workout)
+        props["downhill_km"] = laps if laps is not None else props["distance"]
     # Fill only what the shared key scan missed (values[], ski count, laps).
     for key, value in _samsung_piste(ow_workout, sport).items():
         props.setdefault(key, value)

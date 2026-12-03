@@ -182,6 +182,12 @@ class Workout(models.Model):
     # Optional piste stats. Imports fill them when Strava or Garmin send
     # elevation or a run count; manual logs may leave them empty.
     elevation_m = models.DecimalField(null=True, blank=True, max_digits=7, decimal_places=1)
+    # Ski sports only. Session total (lifts included) stays on distance so a
+    # non-ski challenge still scores the full activity.
+    downhill_km = models.DecimalField(
+        null=True, blank=True, max_digits=7, decimal_places=2,
+        help_text="Downhill kilometres for a ski sport. Session total stays on distance.",
+    )
     runs = models.PositiveSmallIntegerField(null=True, blank=True)
 
     strava_id = models.BigIntegerField(unique=True, null=True)

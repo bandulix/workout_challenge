@@ -140,9 +140,16 @@ def pictured_first(qs):
     ).order_by("-has_art", "-power", "-created_at")
 
 
-def _metric_for(workout):
+def _distance_km(workout, competition=None):
+    from workouts.ski_distance import SKI_SPORTS, downhill_km, uses_downhill
+    if uses_downhill(competition) and getattr(workout, "sport_type", None) in SKI_SPORTS:
+        return float(downhill_km(workout) or 0)
+    return float(workout.distance or 0)
+
+
+def _metric_for(workout, competition=None):
     minutes = _minutes(workout)
-    distance = float(workout.distance) if workout.distance else 0
+    distance = _distance_km(workout, competition)
     if distance >= 8 and distance * 4 >= minutes:
         return "distance", round(distance, 2)
     return "duration", float(minutes)
@@ -180,7 +187,7 @@ def _beats(workout, echo, committed_at=None):
         if day < competition.start_date or day > competition.end_date:
             return False
     if echo.metric == "distance":
-        value = float(workout.distance or 0)
+        value = _distance_km(workout, competition)
     else:
         value = float(_minutes(workout))
     return value > echo.metric_value
@@ -198,11 +205,16 @@ def _personal_best(workout, competition):
         start_datetime__date__lte=competition.end_date,
         sport_type__in=echo_sport_types(workout.sport_type),
     ).exclude(pk=workout.pk)
-    metric, value = _metric_for(workout)
+    metric, value = _metric_for(workout, competition)
     if metric == "distance":
         if value < MIN_DISTANCE_KM:
             return False
-        best = others.aggregate(m=Max("distance"))["m"]
+        from django.db.models.functions import Coalesce
+        from workouts.ski_distance import SKI_SPORTS, uses_downhill
+        column = Coalesce("downhill_km", "distance") if (
+            uses_downhill(competition) and workout.sport_type in SKI_SPORTS
+        ) else "distance"
+        best = others.aggregate(m=Max(column))["m"]
         return bool(best) and float(value) > float(best)
     if _minutes(workout) < MIN_DURATION_MIN:
         return False
@@ -321,7 +333,7 @@ def mint_echo(workout, config, judgment=None, image_field=None):
     LegendEcho = apps.get_model("drill_instructor", "LegendEcho")
     DogTag = apps.get_model("drill_instructor", "DogTag")
     persona = config.persona
-    metric, value = _metric_for(workout)
+    metric, value = _metric_for(workout, config.competition)
     power = _power(workout, pb=judgment["pb"], overtake=judgment["overtake"])
     if DogTag.objects.filter(user=workout.user, slug="echo_immortal").exists():
         power = min(100, power + 5)
@@ -498,7 +510,7 @@ def _claim_echo_row(echo, winner, workout, image_field=None):
     """DB side of a claim; returns the previous holder for the announcement."""
     LegendEcho = apps.get_model("drill_instructor", "LegendEcho")
     previous = echo.holder
-    metric, value = _metric_for(workout)
+    metric, value = _metric_for(workout, echo.config.competition)
     power = max(echo.power or 1, _power(workout, pb=False, overtake=True))
     echo.holder = winner
     echo.holder_workout = workout
