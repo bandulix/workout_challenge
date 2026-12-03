@@ -144,15 +144,13 @@ describe("RivalCard", () => {
         expect(screen.getByText("There’s no clear rival to chase right now. Your next activity still adds to the board.")).toBeTruthy();
     });
 
-    it("offers Duel them only when a rival can be challenged", () => {
-        const onDuel = vi.fn();
+    it("does not offer a duel", () => {
         render(
             <MemoryRouter>
-                <RivalCard model={model} onDuel={onDuel}/>
+                <RivalCard model={model} onDuel={() => {}}/>
             </MemoryRouter>,
         );
-        fireEvent.click(screen.getByRole("button", {name: "Duel them"}));
-        expect(onDuel).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("button", {name: "Duel them"})).toBeNull();
     });
 
     it("signals when the challenge gap materially changes", () => {

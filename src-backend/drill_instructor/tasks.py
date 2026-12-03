@@ -1266,7 +1266,8 @@ def apply_weekly_persona_votes(self):
 
 @app.task(bind=True, max_retries=2, default_retry_delay=30, time_limit=300)
 def issue_daily_orders(self):
-    """Morning sealed order for every running, coached challenge."""
+    """Order of the Day is gone. The old beat row may still call this."""
+    return {"removed": True}
     if is_task_already_executing("issue_daily_orders"):
         return "Task already executing. Skipping."
 
@@ -1343,12 +1344,8 @@ def issue_daily_orders(self):
 
 @app.task(bind=True, max_retries=2, default_retry_delay=30, time_limit=300)
 def close_daily_orders(self):
-    """Close today's orders without publicly identifying non-completers.
-
-    ``failed_announced`` is retained as the persisted idempotency marker for
-    older rows/clients. It now means the order has been closed; no public
-    message or push is generated for individual completion status.
-    """
+    """Order of the Day is gone. The old beat row may still call this."""
+    return {"removed": True}
     if is_task_already_executing("close_daily_orders"):
         return "Task already executing. Skipping."
 

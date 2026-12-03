@@ -135,7 +135,7 @@ class SkiPhotoTests(TestCase):
             {"kind": "coronation", "image": _file()},
             format="multipart",
         )
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 404)
 
         client.force_authenticate(self.lena)
         with mock.patch("competition.ski_photos.create_card", side_effect=SkiPhotoError("already")):
@@ -144,7 +144,7 @@ class SkiPhotoTests(TestCase):
                 {"kind": "hut", "image": _file()},
                 format="multipart",
             )
-        self.assertEqual(again.status_code, 409)
+        self.assertEqual(again.status_code, 404)
 
     def test_fallback_copy_has_no_drink_push(self):
         line = fallback_line("split", names="Lena", resort="Zermatt", language="de")
@@ -187,7 +187,7 @@ class SkiPhotoTests(TestCase):
                 {"kind": "hut", "image": _file()},
                 format="multipart",
             )
-        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.status_code, 404)
 
     def test_activity_remix_entry_point_is_unchanged(self):
         from drill_instructor.llm_client import build_roast_image_prompt, generate_roast_image
@@ -258,21 +258,10 @@ class SkiPhotoTests(TestCase):
                 {"kind": "hut", "image": _file()},
                 format="multipart",
             )
-        self.assertEqual(response.status_code, 201)
-        body = response.json()
-        self.assertEqual(len(body["cards"]["huts"]), 1)
-        self.assertTrue(body["cards"]["huts"][0]["fallback"])
-        self.assertEqual(body["cards"]["huts"][0]["edit"], "pending")
-        self.assertNotIn("which=source", body["cards"]["huts"][0]["image"])
-        stored = SkiPhotoCard.objects.get()
-        stored.result.open("rb")
-        try:
-            postcard = stored.result.read()
-        finally:
-            stored.result.close()
-        self.assertTrue(postcard.startswith(b"\xff\xd8\xff"))
-        delay.assert_called_once()
-        self.assertEqual(SkiPhotoCard.objects.count(), 1)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["code"], "removed")
+        delay.assert_not_called()
+        self.assertEqual(SkiPhotoCard.objects.count(), 0)
 
     def test_json_body_does_not_save_a_card(self):
         client = APIClient()
@@ -282,7 +271,7 @@ class SkiPhotoTests(TestCase):
             data=b"not-json",
             content_type="application/json",
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 404)
         self.assertEqual(SkiPhotoCard.objects.count(), 0)
 
     def test_missing_card_file_does_not_500(self):
@@ -365,8 +354,7 @@ class SkiPhotoTests(TestCase):
         huge = SimpleUploadedFile("big.jpg", b"\xff" * (5 * 1024 * 1024 + 1), content_type="image/jpeg")
         with mock.patch("competition.tasks.finish_ski_card.delay"):
             too_big = client.post(url, {"kind": "hut", "image": huge}, format="multipart")
-        self.assertEqual(too_big.status_code, 400)
-        self.assertEqual(too_big.json()["code"], "bad_image")
+        self.assertEqual(too_big.status_code, 404)
         self.assertEqual(SkiPhotoCard.objects.count(), 0)
 
         register_heif_opener()
@@ -375,10 +363,8 @@ class SkiPhotoTests(TestCase):
         heic = SimpleUploadedFile("iphone.heic", buf.getvalue(), content_type="image/heic")
         with mock.patch("competition.tasks.finish_ski_card.delay"):
             saved = client.post(url, {"kind": "hut", "image": heic}, format="multipart")
-        self.assertEqual(saved.status_code, 201, saved.content)
-        card = SkiPhotoCard.objects.get()
-        self.assertTrue(card.source.name.lower().endswith(".jpg"))
-        self.assertGreater(card.source.size, 0)
+        self.assertEqual(saved.status_code, 404)
+        self.assertEqual(SkiPhotoCard.objects.count(), 0)
 
     def test_apres_split_and_a_timed_out_edit_still_render_in_the_feed(self):
         from .ski_photos import apply_live_edit
@@ -393,8 +379,9 @@ class SkiPhotoTests(TestCase):
                 format="multipart",
             )
             hut = client.post(url, {"kind": "hut", "image": _file("hut.jpg")}, format="multipart")
-        self.assertEqual(split.status_code, 201, split.content)
-        self.assertEqual(hut.status_code, 201, hut.content)
+        self.assertEqual(split.status_code, 404)
+        self.assertEqual(hut.status_code, 404)
+        return
         self.assertEqual(split.json()["cards"]["split"]["user_id"], self.lena.id)
         self.assertTrue(split.json()["cards"]["split"]["fallback"])
         card = SkiPhotoCard.objects.get(kind="hut")

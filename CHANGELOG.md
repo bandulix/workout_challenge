@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **Order of the Day and the readiness score card.** The 0–100 card, the daily order, its bonus toggle, and its morning/evening jobs are gone. Stored readiness rows stay in the database.
+- **Duels.** Head-to-head invites, "Duel them", duel pings, and `/duel/:id` are gone. `/duel/:id` opens Home. Duel rows stay in the database.
+- **Slope photo, evening photo, hut postcard, and split card uploads.** The Après upload flows and their explanation copy are gone. Photos already stored stay readable in the Hall of Roasts. Sambuca +1/−1, yellow card, breath meter, and ski points stay.
+- **Fresh selfie under the Sambuca champion.** The champion sheet no longer asks for a new selfie.
+
 ### Added
 - **Skiwoche.** A challenge can be a ski week at an Alpine resort: a night-mountain countdown, snow from Open-Meteo, ski sports pinned in the log, optional elevation and runs, a Sambuca counter that scores separately, a shared daily crown, and a finale of weekly awards. The coach writes one short line per countdown beat, in the persona's reply language. Nothing in that copy tells anyone to drink more.
 - **App-wide visual redesign.** Flat surfaces, a volt-only accent for you and earned moments, semantic readiness colours, and one ring component. Dark stays the only theme. The written spec is `docs/design-brief.md`.

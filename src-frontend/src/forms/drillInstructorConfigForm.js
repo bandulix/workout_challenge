@@ -271,7 +271,6 @@ export default function DrillInstructorConfigForm({competition, setModalState}) 
                 />
             </SettingsGroup>
 
-            <ListenBonusToggle competitionId={competition?.id}/>
 
             {existing && (
                 <SettingsGroup title="Preview a test message"

@@ -42,14 +42,9 @@ import {feedApi} from "../utils/reducers/feedSlice";
 import {clearBodyScrollLock} from "../utils/overlay";
 import ProfileAvatar from "../components/ProfileAvatar";
 import RivalCard from "../components/RivalCard";
-import DuelInbox from "../components/DuelInbox";
-import DuelSheet from "../components/DuelSheet";
 import ComebackBench from "../components/ComebackBench";
 import SeasonBoard, {pickSeasonChallenge} from "../components/SeasonBoard";
-import {accentHex} from "../components/gameBits";
 import {StampWall, StatTile} from "../components/polishBits";
-import {HomeReadiness} from "../components/ReadinessBits";
-import {RecordPills} from "../components/designBits";
 import {Chip, EmptyState, PaneHead, paneCardClass, SyncChip, rowClass} from "../components/uiBits";
 import usePollingInterval from "../utils/usePollingInterval";
 import TrainingHeatmap from "../components/TrainingHeatmap";
@@ -141,9 +136,6 @@ function WelcomeBox({user}) {
                 <div className="flex-1 min-w-0 basis-40">
                     <p className="text-xs text-muted">Welcome back,</p>
                     <h1 className="t-hero text-xl truncate">{user.first_name}</h1>
-                    {(user.duel_record?.wins || user.duel_record?.losses || user.duel_record?.ties) ? (
-                        <div className="mt-1"><RecordPills record={user.duel_record}/></div>
-                    ) : null}
                     <div className="mt-1 empty:hidden"><ReleaseSpark/></div>
                 </div>
             </div>
@@ -777,7 +769,6 @@ export default function MySpace() {
         }
     }, [navType]);
     const [, setHomeRivalVersion] = useState(0);
-    const [duelTarget, setDuelTarget] = useState(null);
 
     const {
         data: user,
@@ -824,15 +815,6 @@ export default function MySpace() {
     const [showGettingStartedSettings, setShowGettingStartedSettings] = useState(false);
     const navigate = useNavigate();
     const {data: drillConfigs} = useGetDrillConfigsQuery(undefined, {skip: !user});
-    const pulse = useMemo(() => deriveWeekPulse(workouts, workoutSummary), [workouts, workoutSummary]);
-    const boardSummary = (homeRivalSelection?.challenge || seasonChallenge)?.my_rank_summary;
-    const myRank = Number.isInteger(Number(boardSummary?.my_rank)) ? Number(boardSummary.my_rank) : null;
-    const orderSource = useMemo(() => {
-        const list = drillConfigs || [];
-        const id = homeRivalSelection?.challenge?.id || seasonChallenge?.id;
-        const match = list.find((c) => c.enabled && id && String(c.competition) === String(id));
-        return match || list.find((c) => c.enabled) || null;
-    }, [drillConfigs, homeRivalSelection, seasonChallenge]);
     const showStamps = (user?.dog_tags?.length > 0) || (workouts || []).some((w) => w.sport_type !== "Steps");
 
     useEffect(() => {
@@ -912,41 +894,16 @@ export default function MySpace() {
                         )
                     }
                 </div>
-                {!userLoading && !workoutsIsLoading && user && (
-                    <div className={seasonChallenge ? "relative z-10" : ""}>
-                        <HomeReadiness
-                            competitionId={orderSource?.competition}
-                            pulse={pulse}
-                            rank={myRank}
-                            groupOrder={orderSource?.daily_order}
-                            accent={orderSource?.persona_detail?.theme_color
-                                ? accentHex(orderSource.persona_detail.theme_color)
-                                : undefined}
-                        />
-                    </div>
-                )}
                 {showStamps && user && (
                     <section className="wc-dash-stamps mb-4">
                         <PaneHead title="Stamps" hint="Earned tags glow. Locked ones stay outlines. Rings show progress."/>
-                        <div className="mb-3 px-1">
-                            <RecordPills record={user.duel_record}/>
-                        </div>
                         <StampWall earned={user.dog_tags}/>
                     </section>
                 )}
                 <div className={seasonChallenge ? "relative z-10 mb-6" : ""}>
-                {user && <DuelInbox/>}
                 <RivalCard
                     model={rivalCardModel}
                     isPinned={Boolean(rivalCardModel?.rivalIsPinned)}
-                    onDuel={() => {
-                        if (!homeRivalSelection?.challenge?.id || !rivalCardModel?.rivalId) return;
-                        setDuelTarget({
-                            competitionId: homeRivalSelection.challenge.id,
-                            opponentId: rivalCardModel.rivalId,
-                            opponentName: rivalCardModel.rivalUsername,
-                        });
-                    }}
                     onPin={() => {
                         if (!user?.id || !homeRivalSelection || !rivalCardModel?.rivalId) return;
                         if (rivalCardModel.rivalIsPinned) unpinHomeRivalChallenge(user.id);
@@ -1032,14 +989,6 @@ export default function MySpace() {
                 <Modal title="Stats" setShowModal={setStatsOpen}>
                     <StatsBox workouts={workouts} user={user} summary={workoutSummary}/>
                 </Modal>
-            )}
-            {duelTarget && (
-                <DuelSheet
-                    competitionId={duelTarget.competitionId}
-                    opponentId={duelTarget.opponentId}
-                    opponentName={duelTarget.opponentName}
-                    onClose={() => setDuelTarget(null)}
-                />
             )}
             {quickLog && user && (
                 <WorkoutForm setModalState={setQuickLog}

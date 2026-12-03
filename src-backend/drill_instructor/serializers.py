@@ -273,7 +273,6 @@ class DrillInstructorConfigSerializer(serializers.ModelSerializer):
     # Coach page.
     image_edit_capable = serializers.SerializerMethodField()
     mood = serializers.SerializerMethodField()
-    daily_order = serializers.SerializerMethodField()
     dunce = serializers.SerializerMethodField()
     my_tags = serializers.SerializerMethodField()
 
@@ -297,7 +296,6 @@ class DrillInstructorConfigSerializer(serializers.ModelSerializer):
             "vision_capable",
             "image_edit_capable",
             "mood",
-            "daily_order",
             "dunce",
             "my_tags",
             "created_at",

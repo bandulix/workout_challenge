@@ -4074,36 +4074,9 @@ class ArcadeGameTests(TestCase):
         w = self._workout(user, minutes=max(1, int(capped)))
         return Points.objects.create(goal=goal, workout=w, points_raw=capped, points_capped=capped)
 
-    def test_issue_daily_order_is_idempotent(self):
+    def test_issue_daily_order_is_retired(self):
         from .tasks import issue_daily_orders
-        first = issue_daily_orders()
-        second = issue_daily_orders()
-        self.assertEqual(first["issued"], 1)
-        self.assertEqual(second["issued"], 0)
-        from .models import DailyOrder
-        self.assertEqual(DailyOrder.objects.filter(config=self.config).count(), 1)
-        self.assertTrue(DrillInstructorMessage.objects.filter(
-            config=self.config, kind=DrillInstructorMessage.KIND_ORDER,
-        ).exists())
-
-    def test_daily_order_call_skips_must_name_and_states_no_length_budget(self):
-        from drill_instructor import llm_client
-        from .tasks import issue_daily_orders
-
-        issue_daily_orders()
-        kwargs = llm_client.generate_message.call_args.kwargs
-        self.assertIs(kwargs.get("require_athlete_name"), False)
-        self.assertEqual(kwargs.get("language"), "en")
-        prompt = kwargs["user_prompt"]
-        self.assertNotIn("You MUST name the athlete", prompt)
-        self.assertNotRegex(
-            prompt,
-            r"(?i)chars|zeichen|characters|max\s+\d+|\d+\s*(?:character|char|zeichen)",
-        )
-        self.assertIn("name nobody who isn't in the brief", prompt)
-        self.assertIn("shared length already given", prompt)
-        self.assertNotIn("persona already defines", prompt)
-        self.assertIn("SEALED ORDER", prompt)
+        self.assertEqual(issue_daily_orders(), {"removed": True})
 
     def test_logging_completes_log_one_order(self):
         from .game import evaluate_workout_game
@@ -4159,16 +4132,9 @@ class ArcadeGameTests(TestCase):
         )
         order.completed_by.add(self.alex)
         result = close_daily_orders()
-        self.assertEqual(result["sighed"], 0)
-        self.assertFalse(DrillInstructorMessage.objects.filter(
-            config=self.config, kind=DrillInstructorMessage.KIND_SIGH,
-        ).exists())
+        self.assertEqual(result, {"removed": True})
         order.refresh_from_db()
-        self.assertTrue(order.failed_announced)
-        close_daily_orders()
-        self.assertFalse(DrillInstructorMessage.objects.filter(
-            config=self.config, kind=DrillInstructorMessage.KIND_SIGH,
-        ).exists())
+        self.assertFalse(order.failed_announced)
 
     def test_last_place_is_not_publicly_crowned(self):
         from .game import pick_last_place
@@ -4263,8 +4229,7 @@ class ArcadeGameTests(TestCase):
         response = self.client.get("/api/drill-instructor/config/")
         self.assertEqual(response.status_code, 200)
         row = response.json()[0]
-        self.assertEqual(row["daily_order"]["brief"], "Log one.")
-        self.assertFalse(row["daily_order"]["completed"])
+        self.assertNotIn("daily_order", row)
         self.assertIsNone(row["dunce"])
         self.assertEqual(row["mood"]["key"], "disappointed")
 

@@ -62,11 +62,5 @@ def finish_ski_card(self, card_id):
 
 @app.task(bind=True, max_retries=0, time_limit=120)
 def settle_duels(self):
-    if is_task_already_executing("settle_duels"):
-        return {"skipped": True}
-    from competition.duels import settle_due_duels
-    try:
-        return settle_due_duels()
-    except Exception:
-        logger.exception("Duel settle sweep failed")
-        return {"settled": 0}
+    """Duels are gone. The old beat row may still call this; it does nothing."""
+    return {"removed": True}

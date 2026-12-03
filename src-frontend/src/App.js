@@ -35,7 +35,6 @@ const MySpace = lazy(() => import("./pages/MySpace"));
 const Competition = lazy(() => import("./pages/Competition"));
 const Coach = lazy(() => import("./pages/Coach"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
-const Duel = lazy(() => import("./pages/Duel"));
 
 function HallRedirect() {
     return <Navigate to={COACH_HALL} replace />;
@@ -173,9 +172,7 @@ function AppShell() {
                 <Route path="competition/:id" element={
                     <RequireAuth><Suspense fallback={<RouteFallback/>}><Competition/></Suspense></RequireAuth>
                 } />
-                <Route path="duel/:id" element={
-                    <RequireAuth><Suspense fallback={<RouteFallback/>}><Duel/></Suspense></RequireAuth>
-                } />
+                <Route path="duel/:id" element={<Navigate to="/dashboard" replace />} />
                 <Route path="coach" element={
                     <RequireAuth><Suspense fallback={<RouteFallback/>}><Coach/></Suspense></RequireAuth>
                 } />

@@ -298,7 +298,6 @@ export function ApresBoard({skiweek, lang = "en", viewerId, onUpload, onAdd, onU
                     </Isolate>
                 ))}
             </ol>
-            <SkiPhotoStudio skiweek={skiweek} lang={lang} onUpload={onUpload}/>
         </section>
     );
 }
@@ -613,26 +612,7 @@ export function SambucaSheet({skiweek, busy, onClose, onAdd, onUndo, lang = "en"
     );
 }
 
-export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
-    const [step, setStep] = useState("");
-    const [error, setError] = useState("");
-    const stepLine = step === "compressing"
-        ? skiT(lang, "photoCompressing")
-        : step === "uploading"
-            ? skiT(lang, "photoUploading")
-            : "";
-    async function sendSelfie(file) {
-        if (!onSelfie) return;
-        setError("");
-        setStep("compressing");
-        try {
-            await onSelfie(file, setStep);
-            setStep("");
-        } catch (err) {
-            setStep("");
-            setError(err?.message || skiT(lang, "photoTryAgain"));
-        }
-    }
+export function ChampReveal({skiweek, onClose, lang = "en"}) {
     const crown = skiweek?.yesterday || (skiweek?.wearing?.length ? {
         users: skiweek.wearing,
         count: skiweek.wearing[0]?.count,
@@ -655,15 +635,6 @@ export function ChampReveal({skiweek, onClose, onSelfie, lang = "en"}) {
                 <p className="ski-kicker">{skiweek?.resort?.name}</p>
                 <h2 className="ski-open ski-crown-title">{title}</h2>
                 <p>{line}</p>
-                <p className="ski-photo-note">{skiT(lang, "crownHint")}</p>
-                <Isolate>
-                <SkiFrame card={skiweek?.cards?.coronation} lang={lang} label={skiT(lang, "coronation")} showDone/>
-                </Isolate>
-                {stepLine ? <p className="ski-photo-status" role="status">{stepLine}</p> : null}
-                {error ? <p className="ski-photo-error" role="alert">{error}</p> : null}
-                {onSelfie && (
-                    <PhotoPick label={skiT(lang, "selfie")} icon={<Camera className="h-5 w-5"/>} onFile={sendSelfie}/>
-                )}
                 <button type="button" className="ski-share" onClick={() => shareCard(title, `${skiweek?.resort?.name || ""}: ${line}`)}>
                     <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
                 </button>

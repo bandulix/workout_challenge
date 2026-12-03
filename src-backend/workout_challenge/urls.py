@@ -23,16 +23,6 @@ from custom_user.jwt_views import (
 )
 from rest_framework.routers import DefaultRouter
 from competition.views import CompetitionViewSet, TeamViewSet, ActivityGoalViewSet, PointsViewSet, CompetitionStatsQueryView, CompetitionStatsSummaryView, FeedQueryView, JoinCompetitionView, JoinTeamView, CeleryQueryView, PointsFactorsView
-from competition.duel_api import (
-    DuelBlockView,
-    DuelCreateView,
-    DuelDetailView,
-    DuelForfeitView,
-    DuelMineView,
-    DuelPingView,
-    DuelRematchView,
-    DuelRespondView,
-)
 from competition.expedition_api import ExpeditionShortcutVoteView, ExpeditionView
 from competition.hall import HallArchiveView, HallPhotoFileView, HallPhotoListView
 from competition.skiweek_api import (
@@ -96,14 +86,6 @@ from push_notifications.views import (
     PushStatusView,
     PushTestView,
 )
-from readiness.views import (
-    ChallengeReadinessSettingView,
-    ReadinessCheckInView,
-    ReadinessDataView,
-    ReadinessNoticeAckView,
-    ReadinessPreferenceView,
-    ReadinessTodayView,
-)
 from .views import ApkVersionView, ReleaseVersionView
 
 router = DefaultRouter()
@@ -121,14 +103,6 @@ router.register(r'drill-instructor/echoes', LegendEchoViewSet, basename='drill-e
 urlpatterns = [
     path('api/', include([
         path('', include(router.urls)),
-        path('competition/<int:competition_id>/duels/', DuelCreateView.as_view(), name='competition-duels'),
-        path('duels/', DuelMineView.as_view(), name='duels-mine'),
-        path('duels/block/', DuelBlockView.as_view(), name='duels-block'),
-        path('duels/pings/', DuelPingView.as_view(), name='duels-pings'),
-        path('duels/<int:duel_id>/', DuelDetailView.as_view(), name='duels-detail'),
-        path('duels/<int:duel_id>/respond/', DuelRespondView.as_view(), name='duels-respond'),
-        path('duels/<int:duel_id>/forfeit/', DuelForfeitView.as_view(), name='duels-forfeit'),
-        path('duels/<int:duel_id>/rematch/', DuelRematchView.as_view(), name='duels-rematch'),
         path('competition/<int:competition_id>/expedition/', ExpeditionView.as_view(), name='competition-expedition'),
         path('skiweek/resorts/', SkiWeekResortListView.as_view(), name='skiweek-resorts'),
         path('hall/archive/', HallArchiveView.as_view(), name='hall-archive'),
@@ -167,12 +141,6 @@ urlpatterns = [
         path('health/link/', SecureLinkHealthView.as_view(), name='health-link'),
         path('health/unlink/', UnlinkHealthView.as_view(), name='health-unlink'),
         path('health/sync/', SyncHealthView.as_view(), name='health-sync'),
-        path('readiness/today/', ReadinessTodayView.as_view(), name='readiness-today'),
-        path('readiness/preferences/', ReadinessPreferenceView.as_view(), name='readiness-preferences'),
-        path('readiness/check-in/', ReadinessCheckInView.as_view(), name='readiness-check-in'),
-        path('readiness/data/', ReadinessDataView.as_view(), name='readiness-data'),
-        path('readiness/notice/ack/', ReadinessNoticeAckView.as_view(), name='readiness-notice-ack'),
-        path('readiness/challenge/<int:competition_id>/', ChallengeReadinessSettingView.as_view(), name='readiness-challenge-setting'),
         path('celery/tasks/', CeleryQueryView.as_view(), name='celery-task-list'),
         path('celery/tasks/<str:task_id>/', CeleryQueryView.as_view(), name='celery-task-status'),
         path('celery/', CeleryQueryView.as_view(), name='celery-task-run'),

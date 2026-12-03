@@ -340,14 +340,15 @@ class BeatScheduleParityTests(TestCase):
         "health_sync",
         "drill_instructor_weekly_coach_vote",
         "drill_instructor_echo_windows",
-        "drill_instructor_daily_order",
-        "drill_instructor_close_order",
         "drill_instructor_assign_dunce",
     ]
     RETIRED_GENERIC_COACH_TASKS = [
         "drill_instructor_inactivity_nudge",
         "drill_instructor_random_push",
         "drill_instructor_daily_prompt",
+        "drill_instructor_daily_order",
+        "drill_instructor_close_order",
+        "duel_settle",
     ]
 
     def test_seeded_rows_exist_enabled_and_match_static_schedule(self):
