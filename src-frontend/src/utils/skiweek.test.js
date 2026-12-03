@@ -55,5 +55,10 @@ describe("ski week countdown", () => {
         expect(text).toContain("12 cm fresh snow");
         expect(text.toLowerCase()).not.toContain("drink");
         expect(text).not.toContain("Neuschnee");
+        const live = shareText(week("live"), new Date("2026-02-09T12:00:00+01:00"));
+        expect(live).toContain("is open");
+        expect(live).not.toContain("fresh snow");
+        const ended = shareText(week("ended"), new Date("2026-02-16T12:00:00+01:00"));
+        expect(ended).not.toContain("fresh snow");
     });
 });

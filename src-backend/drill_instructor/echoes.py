@@ -397,21 +397,6 @@ def mint_echo(workout, config, judgment=None, image_field=None):
     return echo
 
 
-def _announce_mint(config, echo):
-    """A minted relic is only useful if the group SEES it: the coach
-    declares the new mark in the feed (and by push, per config)."""
-    DrillInstructorMessage = apps.get_model("drill_instructor", "DrillInstructorMessage")
-    try:
-        from .tasks import _post_coach_line
-        _post_coach_line(
-            config, DrillInstructorMessage.KIND_ECHO,
-            echo.narrative or echo.title,
-            image_field=echo.image,
-        )
-    except Exception as exc:  # noqa: BLE001 - the echo exists; the line is bonus
-        logger.warning("Echo mint post failed: %s", exc)
-
-
 def attach_echo_image(workout, config, image_field):
     """Copy the activity photo onto Echoes this workout currently holds."""
     LegendEcho = apps.get_model("drill_instructor", "LegendEcho")
@@ -431,24 +416,14 @@ def attach_echo_image(workout, config, image_field):
         logger.info("Echo image read skipped for workout %s: %s", workout.pk, exc)
         return 0
     attached = 0
-    newly_visible = []
     for echo in echoes:
         try:
-            needs_mint_announcement = bool(
-                echo.photo_required
-                and echo.origin_workout_id == workout.pk
-                and not echo.image
-            )
             echo.image.save(f"echo-{echo.pk}.jpg", ContentFile(data), save=True)
             attached += 1
-            if needs_mint_announcement:
-                newly_visible.append(echo)
         except Exception as exc:  # noqa: BLE001
             logger.info("Echo image attach skipped for %s: %s", echo.pk, exc)
     if attached:
         bump_echo_holder_stats(config.competition_id)
-    for echo in newly_visible:
-        _announce_mint(config, echo)
     return attached
 
 
@@ -541,49 +516,13 @@ def _claim_echo_row(echo, winner, workout, image_field=None):
 
 
 def finish_claim(echo, previous, workout):
-    """Feed line, pushes and the immortal check - the slow, network-bound
-    half of a claim, kept out of the row lock held by claim_beaten_echoes."""
-    if echo.image:
-        _announce_claim(echo.config, echo, previous, workout)
+    """Immortal check after the row lock held by claim_beaten_echoes.
+
+    The takeover is not posted to the feed.
+    """
     if echo.defenses >= DEFENSES_TO_IMMORTAL and echo.image:
         immortalize(echo)
     return echo
-
-
-def _announce_claim(config, echo, previous_holder, workout):
-    """The succession IS the game: name winner and loser, state the new
-    mark, and ping both parties directly so the old holder learns they
-    lost the relic even with the app closed."""
-    DrillInstructorMessage = apps.get_model("drill_instructor", "DrillInstructorMessage")
-    winner, loser = _name(workout.user), _name(previous_holder)
-    unit = "km" if echo.metric == "distance" else "min"
-    sport = echo_sport_label(echo.sport_type)
-    body = (
-        f"{config.persona.name}: @{winner} took @{loser}'s {sport} Echo - "
-        f"{echo.metric_value:g} {unit} is the mark now. Beat it to take the relic back."
-    )
-    try:
-        from .tasks import _post_coach_line
-        _post_coach_line(
-            config, DrillInstructorMessage.KIND_CLAIM, body,
-            send_push=False, image_field=echo.image,
-        )
-    except Exception as exc:  # noqa: BLE001 - the claim stands; the line is bonus
-        logger.warning("Echo claim post failed: %s", exc)
-    if config.send_push_on_activity:
-        url = f"/competition/{config.competition_id}?tab=feed"
-        title = f"{config.competition.name} - Echo claimed"
-        for user, text in (
-            (previous_holder,
-             f"@{winner} took your {sport} Echo ({echo.metric_value:g} {unit}). Take it back!"),
-            (workout.user,
-             f"You hold the {sport} Echo now - {echo.metric_value:g} {unit} is the mark to beat."),
-        ):
-            try:
-                from push_notifications.sender import send_push_to_user
-                send_push_to_user(user, title=title, body=text, url=url)
-            except Exception:  # noqa: BLE001 - push must never break the claim
-                logger.exception("Echo claim push failed for user %s", user.id)
 
 
 def immortalize(echo):
@@ -594,17 +533,6 @@ def immortalize(echo):
     echo.immortalized_at = timezone.now()
     echo.save(update_fields=["status", "immortalized_at"])
     award_tag(echo.origin_user, "echo_immortal")
-    DrillInstructorMessage = apps.get_model("drill_instructor", "DrillInstructorMessage")
-    body = (
-        f"{echo.config.persona.name}: {echo.title} is IMMORTAL. "
-        f"@{_name(echo.origin_user)} planted it. Chain {echo.chain_length}. "
-        f"Nobody takes this one."
-    )
-    try:
-        from .tasks import _post_coach_line
-        _post_coach_line(echo.config, DrillInstructorMessage.KIND_ECHO, body, image_field=echo.image)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Echo immortal post failed: %s", exc)
     return echo
 
 

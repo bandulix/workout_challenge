@@ -398,7 +398,13 @@ class DrillInstructorMessageViewSet(viewsets.ReadOnlyModelViewSet):
             DrillInstructorMessage.objects
             .filter(_competition_member(user))
             .filter(parent__isnull=True)
-            .exclude(kind__in=[DrillInstructorMessage.KIND_DUNCE, DrillInstructorMessage.KIND_SIGH])
+            .exclude(kind__in=[
+                DrillInstructorMessage.KIND_DUNCE,
+                DrillInstructorMessage.KIND_SIGH,
+                DrillInstructorMessage.KIND_ECHO,
+                DrillInstructorMessage.KIND_CLAIM,
+                DrillInstructorMessage.KIND_WAR,
+            ])
             .select_related("config", "config__competition", "config__persona", "persona", "workout", "workout__user")
             # Ordered prefetch the serializer actually iterates - a plain
             # prefetch_related was defeated by get_replies' own order_by,

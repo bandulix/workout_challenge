@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {useNavigate, useSearchParams} from "react-router-dom";
 import {useDispatch} from "react-redux";
-import {Crown, Megaphone, Settings, Timer, UserRoundPlus} from "lucide-react";
+import {Megaphone, Settings, Timer, UserRoundPlus} from "lucide-react";
 import {competitionsApi} from "../utils/reducers/competitionsSlice";
 import {useLeaveCompetitionMutation} from "../utils/reducers/joinSlice";
 import {messageResults, useGetDrillConfigsQuery, useGetDrillMessageByIdQuery, useGetDrillMessagesQuery, useGetWorkoutCoachMessageQuery, useLazyGetDrillMessagesQuery} from "../utils/reducers/drillInstructorSlice";
@@ -805,19 +805,6 @@ export function ActivityCoachPost({message, persona, canReply, defaultOpen, comp
                 {!!message.order_ribbon && (
                     <div className="mt-2"><OrderRibbon show/></div>
                 )}
-                {(message.echoes || []).length > 0 && (
-                    <div className="mt-2 space-y-1.5">
-                        {message.echoes.map((echo) => (
-                            <div key={echo.id} className="flex items-center gap-2 rounded-[20px] px-2.5 py-1.5" style={{background: "var(--surface-2)"}}>
-                                <Crown className="h-4 w-4 shrink-0 text-muted"/>
-                                <div className="min-w-0">
-                                    <p className="t-caption text-muted">{echo.role === "claimed" ? "Claimed Echo" : "Legend Echo"}</p>
-                                    <p className="truncate text-xs font-bold">{echo.title}</p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
                 <CoachLine persona={persona} body={coachBody}/>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1072,7 +1059,7 @@ export function CoachCorner({competition, isOwner}) {
 
     const persona = config.persona_detail || {};
     const all = loaded;
-    const roots = all.filter((m) => m.kind !== "echo" && m.kind !== "claim");
+    const roots = all.filter((m) => m.kind !== "echo" && m.kind !== "claim" && m.kind !== "war");
     const hidden = Math.max(0, (page?.count || all.length) - all.length);
     const groups = groupByDay(roots);
 

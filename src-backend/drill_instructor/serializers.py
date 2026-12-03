@@ -610,6 +610,15 @@ class DrillInstructorMessageSerializer(serializers.ModelSerializer):
             logger.exception("Coach message %s could not be serialized", getattr(instance, "pk", None))
             return self._safe_stub(instance)
         competition = getattr(getattr(instance, "config", None), "competition", None)
+        if instance.kind == "skiweek" and competition is not None:
+            from django.core.exceptions import ObjectDoesNotExist
+            from competition.skiweek import phase_of, strip_snow_mentions
+            try:
+                campaign = competition.skiweek
+            except ObjectDoesNotExist:
+                campaign = None
+            if campaign is not None and getattr(campaign, "enabled", False) and phase_of(campaign) in ("live", "ended"):
+                data["body"] = strip_snow_mentions(data.get("body") or "")
         if not _is_staff_or_owner(self.context.get("request"), competition):
             data.pop("error", None)
         return data
@@ -797,35 +806,8 @@ class DrillInstructorMessageSerializer(serializers.ModelSerializer):
         return cache[user_id]
 
     def get_echoes(self, obj):
-        from .models import DrillInstructorMessage
-        if obj.kind != DrillInstructorMessage.KIND_ACTIVITY or not obj.workout_id:
-            return []
-        workout = obj.workout
-        if workout is None:
-            return []
-        originated = list(workout.echoes_originated.all())
-        held = list(workout.echoes_held.all())
-        chips = {}
-        for echo in originated + held:
-            if echo.config_id != obj.config_id or (echo.photo_required and not echo.image):
-                continue
-            role = "claimed" if echo.holder_workout_id == workout.id and echo.origin_workout_id != workout.id else "earned"
-            image = reverse("drill-echo-picture", kwargs={"pk": echo.pk}) if echo.image else None
-            chips[echo.id] = {
-                "id": echo.id,
-                "title": echo.title,
-                "status": echo.status,
-                "role": role,
-                "image": image,
-                "metric_label": self._echo_metric_label(echo),
-            }
-        return list(chips.values())
-
-    @staticmethod
-    def _echo_metric_label(echo):
-        from .echoes import echo_sport_label
-        unit = "km" if echo.metric == "distance" else "min"
-        return f"{echo.metric_value:g} {unit} {echo_sport_label(echo.sport_type)}"
+        # Echo updates are not part of the feed. Relic rows stay in the database.
+        return []
 
     @staticmethod
     def _point_in_competition(point, competition_id):
