@@ -92,6 +92,21 @@ class SkiWeekResortListView(APIView):
         return Response({"resorts": public_resort_list()})
 
 
+class SkiWeekCrownGalleryView(APIView):
+    """Portraits of this challenge's Sambuca champions over the last resort days."""
+
+    permission_classes = [IsAuthenticated]
+    renderer_classes = [JSONRenderer]
+
+    def get(self, request, competition_id):
+        competition = _member_competition(request, competition_id)
+        campaign = _campaign_or_disabled(competition)
+        if campaign is None:
+            return Response({"days": []})
+        from .crown_feed import crown_gallery
+        return Response({"days": crown_gallery(campaign)})
+
+
 class SkiWeekView(APIView):
     permission_classes = [IsAuthenticated]
 

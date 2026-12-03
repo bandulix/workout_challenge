@@ -1465,6 +1465,32 @@ code {
 body.wc-hide-dock .wc-dock,
 body.wc-hide-dock .wc-rail { display: none; }
 .skiweek-live { padding-bottom: 4.75rem; }
+.ski-crowns-wrap { margin: 0.8rem 0 0.2rem; }
+.ski-crowns {
+  display: flex;
+  gap: 0.65rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 0.35rem;
+}
+.ski-crown-card {
+  flex: 0 0 min(72vw, 12.5rem);
+  scroll-snap-align: start;
+  border: 1px solid rgba(245, 197, 24, 0.45);
+  border-radius: 16px;
+  padding: 0.55rem;
+  background: #10141c;
+}
+.ski-crown-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #0a1220;
+}
+.ski-crown-date, .ski-crown-style { margin: 0.35rem 0 0; font-size: 0.78rem; color: #d4d4d8; }
+.ski-crown-name { margin: 0.15rem 0 0; font-weight: 650; }
 .ski-sheet-num { font-size: 5rem; text-align: center; color: var(--ski-gold); }
 .ski-stepper, .ski-quick { justify-content: center; margin-top: 0.6rem; }
 .ski-logs { margin-top: 0.8rem; }

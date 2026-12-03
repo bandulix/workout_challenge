@@ -30,6 +30,13 @@ export const competitionsApi = createApi({
             }),
             providesTags: (result, error, id) => [{type: 'Competition', id}],
         }),
+        getCrownGallery: builder.query({
+            query: (id) => ({
+                url: `competition/${id}/skiweek/crowns/`,
+                method: 'GET',
+            }),
+            providesTags: (result, error, id) => [{type: 'Competition', id}],
+        }),
         getSkiWeekByCompetition: builder.query({
             query: (id) => ({
                 url: `competition/${id}/skiweek/`,
@@ -142,6 +149,7 @@ export const {
     useGetCompetitionByIdQuery,
     useGetExpeditionByCompetitionQuery,
     useGetSkiWeekByCompetitionQuery,
+    useGetCrownGalleryQuery,
     useGetHallArchiveQuery,
     useLazyGetHallPhotosQuery,
     useLogSkiSipMutation,

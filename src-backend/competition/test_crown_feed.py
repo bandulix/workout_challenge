@@ -128,6 +128,65 @@ class CrownFeedTests(TestCase):
         self.assertIn("Lena", message.body)
         self.assertFalse(message.image)
 
+    def test_gallery_is_the_last_three_resort_days_for_members_only(self):
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+
+        from competition.crown_feed import crown_gallery
+
+        noor = CustomUser.objects.create_user(email="noor@crown.test", password="pw", first_name="Noor")
+        noor.my_competitions.add(self.competition)
+        self._settle(datetime.date(2026, 2, 11), [self.lena, self.mats], 2)
+        self._settle(datetime.date(2026, 2, 10), [self.lena, noor], 2)
+        message = DrillInstructorMessage.objects.create(
+            config=self.competition.drill_instructor,
+            kind=DrillInstructorMessage.KIND_SKIWEEK,
+            body="Lena and Mats wore yesterday's crown.",
+        )
+        message.image.save("crown.png", SimpleUploadedFile("crown.png", b"png"), save=True)
+        CrownFeedPost.objects.create(
+            campaign=self.campaign, resort_day=datetime.date(2026, 2, 11),
+            style="disco", message_id=message.pk,
+        )
+        CrownFeedPost.objects.create(
+            campaign=self.campaign, resort_day=datetime.date(2026, 2, 10),
+            style="alpine", message_id=None,
+        )
+        other = Competition.objects.create(
+            owner=self.lena, name="Other", start_date=datetime.date(2026, 2, 8),
+            end_date=datetime.date(2026, 2, 14),
+        )
+        other_week = SkiWeekCampaign.objects.create(
+            competition=other, enabled=True, resort_slug="st-anton", resort_name="St. Anton",
+            latitude=Decimal("47.1"), longitude=Decimal("10.2"), timezone="Europe/Zurich",
+        )
+        CrownFeedPost.objects.create(
+            campaign=other_week, resort_day=datetime.date(2026, 2, 11), style="pirate",
+        )
+        noor.my_competitions.remove(self.competition)
+        moment = timezone.make_aware(datetime.datetime(2026, 2, 12, 16, 0), datetime.timezone.utc)
+        # 16:00 UTC is 17:00 in Zurich, still 12 February.
+        rows = crown_gallery(self.campaign, now=moment)
+        self.assertEqual([row["resort_day"] for row in rows], ["2026-02-11", "2026-02-10", "2026-02-09"])
+        self.assertEqual([champ["name"] for champ in rows[0]["champions"]], ["Lena", "Mats"])
+        self.assertEqual(rows[0]["style"], "disco")
+        self.assertIn(f"/message/{message.pk}/picture/", rows[0]["image"])
+        self.assertEqual([champ["name"] for champ in rows[1]["champions"]], ["Lena"])
+        self.assertIsNone(rows[1]["image"])
+        self.assertEqual(rows[1]["style"], "alpine")
+        self.assertEqual(rows[2]["champions"], [])
+        self.assertIsNone(rows[2]["image"])
+        client = APIClient()
+        client.force_authenticate(self.mats)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            response = client.get(f"/api/competition/{self.competition.id}/skiweek/crowns/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["days"][0]["style"], "disco")
+        stranger = CustomUser.objects.create_user(email="out@crown.test", password="pw")
+        client.force_authenticate(stranger)
+        denied = client.get(f"/api/competition/{self.competition.id}/skiweek/crowns/")
+        self.assertEqual(denied.status_code, 404)
+
     def test_style_never_repeats_the_previous_day(self):
         self.assertTrue(all(choose_style("medieval")[0] != "medieval" for _ in range(20)))
         self.assertIn(choose_style("")[0], {slug for slug, _text in KING_STYLES})

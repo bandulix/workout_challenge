@@ -485,7 +485,54 @@ export function SambucaSheet({skiweek, busy, onClose, onAdd, onUndo, lang = "en"
     );
 }
 
-export function ChampReveal({skiweek, onClose, lang = "en"}) {
+export function CrownGallery({days, lang = "en", labelled = true}) {
+    if (!days?.length) return null;
+    return (
+        <section className="ski-crowns-wrap" id={labelled ? "crown-gallery" : undefined} aria-label={skiT(lang, "crownGallery")}>
+            <p className="ski-kicker">{skiT(lang, "crownGallery")}</p>
+            <div className="ski-crowns">
+                {days.map((day) => (
+                    <CrownCard key={day.resort_day} day={day} lang={lang}/>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function CrownCard({day, lang}) {
+    const {src} = useProtectedImage(day.image || null, "card");
+    const names = (day.champions || []).map((champ) => champ.name).filter(Boolean);
+    const when = crownDate(day.resort_day, lang);
+    return (
+        <article className="ski-crown-card">
+            {src ? <img src={src} alt=""/> : null}
+            <p className="ski-crown-date">{when}</p>
+            {names.length ? (day.champions || []).map((champ) => (
+                <p key={champ.user_id} className="ski-crown-name">{champ.name}</p>
+            )) : (
+                <p className="ski-crown-name">{skiT(lang, "noCrown")}</p>
+            )}
+            {day.style ? <p className="ski-crown-style">{crownStyle(lang, day.style)}</p> : null}
+        </article>
+    );
+}
+
+function crownDate(iso, lang) {
+    const [year, month, day] = String(iso || "").split("-").map(Number);
+    if (!year || !month || !day) return iso || "";
+    return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(
+        skiLocale(lang) === "de" ? "de-DE" : "en-GB",
+        {day: "numeric", month: "short", timeZone: "UTC"},
+    );
+}
+
+function crownStyle(lang, slug) {
+    const key = `style_${slug}`;
+    const label = skiT(lang, key);
+    return label === key ? slug : label;
+}
+
+export function ChampReveal({skiweek, days, onClose, lang = "en"}) {
     const crown = skiweek?.yesterday || (skiweek?.wearing?.length ? {
         users: skiweek.wearing,
         count: skiweek.wearing[0]?.count,
@@ -508,6 +555,7 @@ export function ChampReveal({skiweek, onClose, lang = "en"}) {
                 <p className="ski-kicker">{skiweek?.resort?.name}</p>
                 <h2 className="ski-open ski-crown-title">{title}</h2>
                 <p>{line}</p>
+                <CrownGallery days={days} lang={lang} labelled={false}/>
                 <button type="button" className="ski-share" onClick={() => shareCard(title, `${skiweek?.resort?.name || ""}: ${line}`)}>
                     <Share2 className="h-4 w-4"/> {skiT(lang, "share")}
                 </button>

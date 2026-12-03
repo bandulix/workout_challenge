@@ -1,10 +1,10 @@
 import {Navigate, useNavigationType, useParams, useSearchParams} from 'react-router-dom';
 import React, {useEffect, useMemo, useRef, useState} from "react";
-import {useAckYellowCardMutation, useGetCompetitionByIdQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useRaiseYellowCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
+import {useAckYellowCardMutation, useGetCompetitionByIdQuery, useGetCrownGalleryQuery, useGetExpeditionByCompetitionQuery, useGetSkiWeekByCompetitionQuery, useLogSkiSipMutation, usePostSkiCardMutation, usePostSkiMeterMutation, useRaiseYellowCardMutation, useUndoSkiSipMutation} from "../utils/reducers/competitionsSlice";
 import SkiWeekHome from "../components/SkiWeekHome";
 import {skiT} from "../utils/skiI18n";
 import {isChallengeEnded} from "../utils/challengeArchive";
-import {ApresBoard, ChampReveal, SkiFinale} from "../components/SambucaDesk";
+import {ApresBoard, ChampReveal, CrownGallery, SkiFinale} from "../components/SambucaDesk";
 import {
     Trophy,
     UsersRound,
@@ -554,6 +554,7 @@ export default function Competition() {
     // a stale ?tab=trail link falls back to the feed.
     const {data: expedition} = useGetExpeditionByCompetitionQuery(id, {skip: !id});
     const {data: skiweek, refetch: refetchSki} = useGetSkiWeekByCompetitionQuery(id, {skip: !id, pollingInterval: pollSlow});
+    const {data: crowns} = useGetCrownGalleryQuery(id, {skip: !id || !skiweek?.enabled});
     const hasTrail = !!expedition?.enabled;
     const hasSki = Boolean(skiweek?.enabled && skiweek.phase !== "prestart");
     const tabs = useMemo(() => challengeTabs(hasTrail, hasSki), [hasTrail, hasSki]);
@@ -786,6 +787,7 @@ export default function Competition() {
                             {skiT(skiLang, "yesterdayCrown")}
                         </button>
                     )}
+                    <CrownGallery days={crowns?.days} lang={skiLang}/>
                 </div>
                 </Isolate>
             )}
@@ -810,6 +812,11 @@ export default function Competition() {
                             <ExpeditionTeaser expedition={expedition} onOpen={() => setTab("trail")}/>
                         )}
                         {competition && <EchoLiveStrip competitionId={competition.id} userId={user?.id} archiveHost={echoArchiveHost} placeArchiveInHeader/>}
+                        {crowns?.days?.length ? (
+                            <button type="button" className="ski-share" onClick={() => document.getElementById("crown-gallery")?.scrollIntoView({behavior: "smooth", block: "start"})}>
+                                {skiT(skiLang, "crownGallery")}
+                            </button>
+                        ) : null}
                         {competition && <CoachCorner competition={competition} isOwner={isOwner}/>}
                         </div>
                     );
@@ -890,6 +897,7 @@ export default function Competition() {
                                                     {skiT(skiLang, "yesterdayCrown")}
                                                 </button>
                                             )}
+                                            <CrownGallery days={crowns?.days} lang={skiLang}/>
                                         </div>
                                         </Isolate>
                                     )}
@@ -919,7 +927,7 @@ export default function Competition() {
             </div>
             {crownOpen && skiweek?.enabled && (
                 <Isolate fallback={null}>
-                <ChampReveal skiweek={skiweek} lang={skiLang} onClose={() => setCrownOpen(false)} onSelfie={(file, onStep) => uploadCard("coronation", [file], onStep)}/>
+                <ChampReveal skiweek={skiweek} days={crowns?.days} lang={skiLang} onClose={() => setCrownOpen(false)}/>
                 </Isolate>
             )}
             {showRematchForm && competition && isOwner && (
