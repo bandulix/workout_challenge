@@ -134,6 +134,73 @@ def ensure_crown_post(settlement, *, painter=None):
     return post
 
 
+def crown_gallery(campaign, now=None, days=3):
+    """The last few resort days, newest first, for this challenge's members only."""
+    from django.urls import reverse
+    from django.utils import timezone
+
+    from drill_instructor.models import DrillInstructorMessage
+
+    from .models import CrownFeedPost, SambucaSettlement
+    from .skiweek import resort_day
+
+    today = resort_day(
+        now or timezone.now(),
+        campaign.timezone,
+        campaign.day_cutoff_hour,
+    )
+    start = campaign.competition.start_date
+    end = campaign.competition.end_date
+    wanted = []
+    for offset in range(1, days + 1):
+        day = today - timedelta(days=offset)
+        if start <= day <= end:
+            wanted.append(day)
+    member_ids = set(campaign.competition.user.values_list("id", flat=True))
+    member_ids.add(campaign.competition.owner_id)
+    settlements = {
+        row.resort_day: row
+        for row in SambucaSettlement.objects.filter(
+            campaign=campaign, resort_day__in=wanted,
+        ).prefetch_related("crowns__user")
+    }
+    posts = {
+        row.resort_day: row
+        for row in CrownFeedPost.objects.filter(campaign=campaign, resort_day__in=wanted)
+    }
+    message_ids = [post.message_id for post in posts.values() if post.message_id]
+    messages = {
+        row.pk: row
+        for row in DrillInstructorMessage.objects.filter(pk__in=message_ids).select_related("config")
+    }
+    gallery = []
+    for day in wanted:
+        settlement = settlements.get(day)
+        post = posts.get(day)
+        message = messages.get(post.message_id) if post and post.message_id else None
+        image = None
+        if message is not None and message.image and message.config_id:
+            if message.config.competition_id == campaign.competition_id:
+                image = reverse("drill-message-picture", kwargs={"pk": message.pk})
+        champions = []
+        if settlement is not None and settlement.winning_count > 0:
+            for crown in settlement.crowns.all():
+                if crown.user_id not in member_ids:
+                    continue
+                user = crown.user
+                champions.append({
+                    "user_id": user.id,
+                    "name": user.first_name or user.username or "Athlete",
+                })
+        gallery.append({
+            "resort_day": day.isoformat(),
+            "style": post.style if post and post.style else None,
+            "image": image,
+            "champions": champions,
+        })
+    return gallery
+
+
 def paint_crown_portrait(post_id, painter=None):
     """Attach a brand-new portrait. A missing photo or a failed model leaves the line."""
     from django.core.files.base import ContentFile

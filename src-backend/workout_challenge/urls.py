@@ -27,6 +27,7 @@ from competition.expedition_api import ExpeditionShortcutVoteView, ExpeditionVie
 from competition.hall import HallArchiveView, HallPhotoFileView, HallPhotoListView
 from competition.skiweek_api import (
     SkiWeekCardImageView,
+    SkiWeekCrownGalleryView,
     SkiWeekCardView,
     SkiWeekMeterView,
     SkiWeekResortListView,
@@ -109,6 +110,7 @@ urlpatterns = [
         path('hall/photos/', HallPhotoListView.as_view(), name='hall-photos'),
         path('hall/photos/<str:kind>/<int:pk>/', HallPhotoFileView.as_view(), name='hall-photo'),
         path('competition/<int:competition_id>/skiweek/', SkiWeekView.as_view(), name='competition-skiweek'),
+        path('competition/<int:competition_id>/skiweek/crowns/', SkiWeekCrownGalleryView.as_view(), name='competition-skiweek-crowns'),
         path('competition/<int:competition_id>/skiweek/weather/', SkiWeekWeatherView.as_view(), name='competition-skiweek-weather'),
         path('competition/<int:competition_id>/skiweek/sips/', SkiWeekSipView.as_view(), name='competition-skiweek-sips'),
         path('competition/<int:competition_id>/skiweek/meter/', SkiWeekMeterView.as_view(), name='competition-skiweek-meter'),

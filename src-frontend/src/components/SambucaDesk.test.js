@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {cleanup, fireEvent, render, screen} from "@testing-library/react";
-import {ApresBoard, ChampReveal, SambucaCounter, SambucaSheet} from "./SambucaDesk";
+import {ApresBoard, ChampReveal, CrownGallery, SambucaCounter, SambucaSheet} from "./SambucaDesk";
 
 afterEach(cleanup);
 
@@ -201,5 +201,20 @@ describe("Sambuca desk", () => {
         expect(screen.getByRole("heading", {name: "Sambuca-Champ · Tag 2"})).toBeTruthy();
         expect(screen.getByText(/teilen sich die Krone · 4/)).toBeTruthy();
         expect(screen.queryByRole("button", {name: /Choose File/i})).toBeNull();
+    });
+
+    it("shows every champion of the last days and skips a missing portrait", () => {
+        render(<CrownGallery lang="en" days={[
+            {resort_day: "2026-02-11", style: "disco", image: "/api/drill-instructor/message/4/picture/", champions: [{user_id: 1, name: "Lena"}, {user_id: 2, name: "Mats"}]},
+            {resort_day: "2026-02-10", style: "alpine", image: null, champions: [{user_id: 1, name: "Lena"}]},
+            {resort_day: "2026-02-09", style: null, image: null, champions: []},
+        ]}/>);
+        expect(screen.getAllByText("Lena")).toHaveLength(2);
+        expect(screen.getByText("Mats")).toBeTruthy();
+        expect(screen.getByText("Disco")).toBeTruthy();
+        expect(screen.getByText("Alpine")).toBeTruthy();
+        expect(screen.getByText("No crown")).toBeTruthy();
+        expect(screen.getByText("11 Feb")).toBeTruthy();
+        expect(screen.queryAllByRole("img")).toHaveLength(0);
     });
 });
