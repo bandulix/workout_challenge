@@ -104,6 +104,24 @@ def _compute_days_on_rank(competition_obj, timeseries_user, leaderboard_user, us
     return streaks
 
 
+def _stamp_crown_badges(competition_obj, user_dict):
+    """Yesterday's Sambuca crown, including a shared tie, on each leaderboard row."""
+    from datetime import timedelta
+    from django.core.exceptions import ObjectDoesNotExist
+    try:
+        campaign = competition_obj.skiweek
+    except ObjectDoesNotExist:
+        campaign = None
+    marks = {}
+    if campaign is not None and campaign.enabled:
+        from .crown_feed import crown_marks
+        from .skiweek import resort_day
+        today = resort_day(timezone.now(), campaign.timezone, campaign.day_cutoff_hour)
+        marks = crown_marks(campaign, today - timedelta(days=1))
+    for uid, value in user_dict.items():
+        value["crown"] = marks.get(uid)
+
+
 def get_competition_stats(competition, last_seven_days=False):
     CustomUser = apps.get_model('custom_user', 'CustomUser')
     Competition = apps.get_model('competition', 'Competition')
@@ -309,6 +327,7 @@ def get_competition_stats(competition, last_seven_days=False):
         .order_by('-total_capped')
     )
     leaderboard_user = apply_sambuca_leaderboard(ski_board, leaderboard_user, user_dict)
+    _stamp_crown_badges(competition_obj, user_dict)
     leaderboard_user = _add_rank(leaderboard_user, key="total_capped", enhance_dict=user_dict, id_field='workout__user__id')
 
     # "On rank N for X days" streak for every ranked participant.

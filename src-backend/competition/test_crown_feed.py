@@ -78,7 +78,8 @@ class CrownFeedTests(TestCase):
             painter=lambda paths, prompt: None,
         )
         body = DrillInstructorMessage.objects.get(pk=post.message_id).body
-        self.assertIn("4 nights", body)
+        self.assertIn("Platinum", body)
+        self.assertTrue(post.style.startswith("platinum"))
 
     def test_feed_post_is_once_per_day_and_names_a_streak(self):
         self.lena.profile_picture.save("lena.png", SimpleUploadedFile("lena.png", b"png-bytes"), save=True)
@@ -188,5 +189,49 @@ class CrownFeedTests(TestCase):
         self.assertEqual(denied.status_code, 404)
 
     def test_style_never_repeats_the_previous_day(self):
+        from competition.crown_feed import PLATINUM_STYLES
         self.assertTrue(all(choose_style("medieval")[0] != "medieval" for _ in range(20)))
         self.assertIn(choose_style("")[0], {slug for slug, _text in KING_STYLES})
+        platinum = {slug for slug, _text in PLATINUM_STYLES}
+        self.assertTrue(all(
+            choose_style("platinum-ice", platinum=True)[0] != "platinum-ice" for _ in range(12)
+        ))
+        self.assertIn(choose_style("", platinum=True)[0], platinum)
+
+    def test_three_nights_is_platinum_for_the_holder_and_the_portrait(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+
+        from competition.crown_feed import crown_marks, crown_streak
+        from competition.stats import get_competition_stats
+
+        self.lena.profile_picture.save("lena.png", SimpleUploadedFile("lena.png", b"png-bytes"), save=True)
+        self._settle(datetime.date(2026, 2, 9), [self.lena], 1)
+        self._settle(datetime.date(2026, 2, 10), [self.lena], 1)
+        third = self._settle(datetime.date(2026, 2, 11), [self.lena, self.mats], 2)
+        seen = {}
+
+        def painter(paths, prompt):
+            seen["prompt"] = prompt
+            return b"\x89PNG\r\n\x1a\ncrown"
+
+        post = ensure_crown_post(third, painter=painter)
+        self.assertTrue(post.style.startswith("platinum"))
+        self.assertIn("platinum", seen["prompt"].lower())
+        self.assertIn("no coach", seen["prompt"].lower())
+        self.assertNotIn("gold crown", seen["prompt"].lower())
+        body = DrillInstructorMessage.objects.get(pk=post.message_id).body
+        self.assertIn("Platinum", body)
+        self.assertIn("Lena", body)
+        self.assertNotIn("Mats", body)
+        marks = crown_marks(self.campaign, datetime.date(2026, 2, 11))
+        self.assertEqual(marks[self.lena.id], "platinum")
+        self.assertEqual(marks[self.mats.id], "crown")
+        self._settle(datetime.date(2026, 2, 13), [self.lena], 1)
+        self.assertEqual(crown_streak(self.campaign, self.lena.id, datetime.date(2026, 2, 13)), 1)
+        moment = timezone.make_aware(datetime.datetime(2026, 2, 12, 16, 0), datetime.timezone.utc)
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            stats = get_competition_stats(self.competition.id)
+        rows = {row["id"]: row for row in stats["leaderboard"]["individual"]}
+        self.assertEqual(rows[self.lena.id]["crown"], "platinum")
+        self.assertEqual(rows[self.mats.id]["crown"], "crown")

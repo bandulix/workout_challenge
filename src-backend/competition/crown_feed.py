@@ -8,6 +8,15 @@ from django.db import IntegrityError, transaction
 
 logger = logging.getLogger(__name__)
 
+PLATINUM_NIGHTS = 3
+
+PLATINUM_STYLES = (
+    ("platinum-ice", "a platinum sovereign in an ice throne room, platinum crown, cool regal light"),
+    ("platinum-marble", "a platinum sovereign against white marble, platinum crown, soft regal portrait"),
+    ("platinum-night", "a platinum sovereign under a silver moon, platinum crown, midnight portrait"),
+    ("platinum-mirror", "a platinum sovereign in a mirrored hall, platinum crown, bright regal light"),
+)
+
 KING_STYLES = (
     ("medieval", "a medieval king in a stone hall, gold crown, oil-painting light"),
     ("space", "a space king in a starlit throne room, gold crown, cinematic portrait"),
@@ -18,6 +27,11 @@ KING_STYLES = (
     ("pirate", "a pirate king on a lantern-lit deck, gold crown, painted portrait"),
     ("neon", "a neon-city king at night, gold crown, sharp portrait light"),
 )
+
+PLATINUM_LINES = {
+    "en": "Platinum. {names} held the crown three nights running.",
+    "de": "Platin. {names} hat die Krone drei Nächte hintereinander.",
+}
 
 LINES = {
     "en": {
@@ -53,9 +67,39 @@ def crown_streak(campaign, user_id, day):
     return count
 
 
-def choose_style(previous):
-    options = [row for row in KING_STYLES if row[0] != previous] or list(KING_STYLES)
+def is_platinum(streak):
+    return int(streak or 0) >= PLATINUM_NIGHTS
+
+
+def crown_marks(campaign, day):
+    """``user_id`` to ``crown`` or ``platinum`` for the holders of ``day``.
+
+    The streak is :func:`crown_streak`: ties count, a missed day resets it.
+    """
+    from .models import SambucaCrown
+
+    holders = SambucaCrown.objects.filter(
+        settlement__campaign=campaign,
+        settlement__resort_day=day,
+        settlement__winning_count__gt=0,
+    ).values_list("user_id", flat=True)
+    marks = {}
+    for user_id in holders:
+        streak = crown_streak(campaign, user_id, day)
+        if streak <= 0:
+            continue
+        marks[user_id] = "platinum" if is_platinum(streak) else "crown"
+    return marks
+
+
+def choose_style(previous, *, platinum=False):
+    pool = PLATINUM_STYLES if platinum else KING_STYLES
+    options = [row for row in pool if row[0] != previous] or list(pool)
     return random.choice(options)
+
+
+def style_prompt(slug):
+    return dict(PLATINUM_STYLES).get(slug) or dict(KING_STYLES).get(slug) or KING_STYLES[0][1]
 
 
 def _join(names, language):
@@ -70,6 +114,11 @@ def _join(names, language):
 
 
 def crown_caption(names, streaks, language):
+    pairs = list(zip(names, streaks or []))
+    platinum = [name for name, streak in pairs if is_platinum(streak)]
+    if platinum:
+        catalog = PLATINUM_LINES.get(language) or PLATINUM_LINES["en"]
+        return catalog.format(names=_join(platinum, language))
     catalog = LINES.get(language) or LINES["en"]
     best = max(streaks or [1])
     key = best if best in (1, 2, 3) else 4
@@ -106,7 +155,10 @@ def ensure_crown_post(settlement, *, painter=None):
     names = [user.first_name or user.username for user in users]
     streaks = [crown_streak(settlement.campaign, user.id, settlement.resort_day) for user in users]
     body = crown_caption(names, streaks, language)
-    style_slug, _prompt = choose_style(_previous_style(settlement.campaign, settlement.resort_day))
+    style_slug, _prompt = choose_style(
+        _previous_style(settlement.campaign, settlement.resort_day),
+        platinum=any(is_platinum(streak) for streak in streaks),
+    )
     from .models import CrownFeedPost
     try:
         with transaction.atomic():
@@ -228,11 +280,17 @@ def paint_crown_portrait(post_id, painter=None):
                 logger.info("Crown portrait skipped a profile picture", exc_info=True)
     if not paths:
         return message
-    prompt = dict(KING_STYLES).get(post.style) or KING_STYLES[0][1]
-    prompt = (
-        f"Edit the person in this photo into {prompt}. "
-        "One royal portrait, gold crown, no extra people, no text."
-    )
+    prompt = style_prompt(post.style)
+    if str(post.style).startswith("platinum"):
+        prompt = (
+            f"Edit the person in this photo into {prompt}. "
+            "One regal portrait, platinum crown, no coach, no extra people, no text."
+        )
+    else:
+        prompt = (
+            f"Edit the person in this photo into {prompt}. "
+            "One royal portrait, gold crown, no extra people, no text."
+        )
     data = None
     if painter is not None:
         data = painter(paths, prompt)
