@@ -1073,7 +1073,8 @@ class DrillInstructorMessageSerializer(serializers.ModelSerializer):
         return workout.user_id in cache[cid]
 
     def get_workout_summary(self, obj):
-        summary, _ = format_workout_summary(obj.workout)
+        from workouts.ski_distance import uses_downhill
+        summary, _ = format_workout_summary(obj.workout, downhill=uses_downhill(obj.config.competition))
         return summary or None
 
 

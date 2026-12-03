@@ -224,7 +224,11 @@ def sync_strava(self, user__id, start_datetime=None):
                     'distance': None if not distance else distance / 1_000,
                 }
                 from workouts.metrics import optional_activity_metrics
+                from workouts.ski_distance import SKI_SPORTS, segment_downhill_km
                 props.update(optional_activity_metrics(activity))
+                if props["sport_type"] in SKI_SPORTS:
+                    laps = segment_downhill_km(activity)
+                    props["downhill_km"] = laps if laps is not None else props["distance"]
 
                 # if existing workout - update activity details
                 # (existing_map is deliberately NOT scoped to the syncing

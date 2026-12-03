@@ -167,6 +167,15 @@ function groupWorkoutsByDay(items) {
     return groups;
 }
 
+const SKI_SPORTS = new Set(["AlpineSki", "Snowboard", "BackcountrySki", "NordicSki", "Snowshoe"]);
+
+function skiKm(workout) {
+    if (SKI_SPORTS.has(workout.sport_type) && workout.downhill_km != null && workout.downhill_km !== "") {
+        return Number(workout.downhill_km) || 0;
+    }
+    return Number(workout.distance) || 0;
+}
+
 function WorkoutRow({workout, onOpen, showDate = true}) {
     const isSteps = workout.sport_type === "Steps";
     const primary = isSteps
@@ -187,7 +196,7 @@ function WorkoutRow({workout, onOpen, showDate = true}) {
                     </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                    {!isSteps && workout.distance ? <Chip>{Math.round(workout.distance * 10) / 10} km</Chip> : null}
+                    {!isSteps && skiKm(workout) ? <Chip>{Math.round(skiKm(workout) * 10) / 10} km</Chip> : null}
                     {!isSteps && workout.kcal ? <Chip>{Math.round(workout.kcal).toLocaleString()} kcal</Chip> : null}
                 </div>
             </button>

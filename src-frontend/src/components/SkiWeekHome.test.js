@@ -99,7 +99,7 @@ describe("SkiWeekHome countdown", () => {
             yesterday_piste: {elevation_m: 2340, runs: 12, distance_km: 38},
         };
         const {rerender} = render(<SkiWeekHome skiweek={live} variant="live" now={AT}/>);
-        expect(screen.getByText("Yesterday: 2,340 m · 12 runs · 38 km")).toBeTruthy();
+        expect(screen.getByText("Yesterday: 2,340 m · 12 runs · 38 km downhill")).toBeTruthy();
         live.today = {...live.today, yesterday_piste: null};
         rerender(<SkiWeekHome skiweek={{...live, today: {...live.today}}} variant="live" now={AT}/>);
         expect(screen.queryByText(/Yesterday/)).toBeNull();

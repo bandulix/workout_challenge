@@ -352,6 +352,10 @@ def activity_to_workout_props(user, activity: dict) -> dict | None:
     props.update(optional_activity_metrics(activity))
     summary = activity.get("summaryDTO") or activity.get("activitySummary") or {}
     props.update(optional_activity_metrics(summary))
+    from workouts.ski_distance import SKI_SPORTS, segment_downhill_km
+    if props["sport_type"] in SKI_SPORTS:
+        laps = segment_downhill_km(activity) or segment_downhill_km(summary if isinstance(summary, dict) else {})
+        props["downhill_km"] = laps if laps is not None else props["distance"]
     return props
 
 

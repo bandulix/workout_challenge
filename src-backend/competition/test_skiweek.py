@@ -257,6 +257,42 @@ class SkiWeekDomainTests(TestCase):
         quiet = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 8), 12))
         self.assertIsNone(quiet["today"]["yesterday_piste"])
 
+    def test_ski_week_distance_is_downhill_and_a_plain_challenge_keeps_the_total(self):
+        from competition.models import ActivityGoal
+        from workouts.ski_distance import downhill_km
+
+        ActivityGoal.objects.create(
+            competition=self.competition, name="Kilometres", metric="km", goal=10,
+        )
+        plain = Competition.objects.create(
+            owner=self.owner, name="Spring", start_date=self.start, end_date=self.end,
+        )
+        ActivityGoal.objects.create(competition=plain, name="Kilometres", metric="km", goal=10)
+        ski = Workout.objects.create(
+            user=self.owner, sport_type="AlpineSki",
+            start_datetime=_at(datetime.date(2026, 2, 9), 11),
+            duration=datetime.timedelta(hours=3), intensity_category=3,
+            distance=Decimal("28.60"), downhill_km=Decimal("9.40"),
+            health_id="ski-downhill-1",
+        )
+        ride = Workout.objects.create(
+            user=self.owner, sport_type="Ride",
+            start_datetime=_at(datetime.date(2026, 2, 9), 16),
+            duration=datetime.timedelta(minutes=40), intensity_category=2,
+            distance=Decimal("18.00"),
+        )
+        self.assertEqual(downhill_km(ski), 9.4)
+        payload = build_payload(self.campaign, self.owner, now=_at(datetime.date(2026, 2, 9), 18))
+        self.assertEqual(payload["today"]["piste"]["distance_km"], 9.4)
+        ski_pts = Points.objects.get(workout=ski, goal__competition=self.competition, goal__metric="km")
+        plain_pts = Points.objects.get(workout=ski, goal__competition=plain, goal__metric="km")
+        self.assertLess(float(ski_pts.points_raw), float(plain_pts.points_raw))
+        ride_plain = Points.objects.get(workout=ride, goal__competition=plain, goal__metric="km")
+        self.assertGreater(float(ride_plain.points_raw), 0)
+        ride_ski = Points.objects.filter(workout=ride, goal__competition=self.competition, goal__metric="km").first()
+        self.assertIsNotNone(ride_ski)
+        self.assertEqual(float(ride_ski.points_raw), float(ride_plain.points_raw))
+
     def test_backfill_adds_points_only_when_they_are_missing(self):
         from django.core.management import call_command
         from django.db.models import Sum

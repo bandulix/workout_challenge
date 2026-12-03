@@ -1665,7 +1665,7 @@ def _previous_messages_parts(previous_messages) -> "list[str]":
     return lines
 
 
-def build_workout_prompt(*, user_first_name: str, username: str, sport_type: str, duration_minutes: int, distance_km, kcal, intensity: int, competition_name: str, points_capped, user_rank: Optional[int], total_participants: Optional[int], leader_points: Optional[float] = None, user_total_points: Optional[float] = None, target_first_name: Optional[str] = None, previous_messages=None, echo_lines=None) -> str:
+def build_workout_prompt(*, user_first_name: str, username: str, sport_type: str, duration_minutes: int, distance_km, kcal, intensity: int, competition_name: str, points_capped, user_rank: Optional[int], total_participants: Optional[int], leader_points: Optional[float] = None, user_total_points: Optional[float] = None, target_first_name: Optional[str] = None, previous_messages=None, echo_lines=None, downhill: bool = False) -> str:
     """Compose the user-message the LLM sees.
 
     Keeps the schema simple and stable so prompt-tuning the persona is
@@ -1683,7 +1683,7 @@ def build_workout_prompt(*, user_first_name: str, username: str, sport_type: str
         f"Activity: {sport_type} for {duration_minutes} min" if duration_minutes else f"Activity: {sport_type}",
     ]
     if distance_km:
-        parts.append(f"Distance: {distance_km} km")
+        parts.append(f"{'Downhill' if downhill else 'Distance'}: {distance_km} km")
     if kcal:
         parts.append(f"Calories: {kcal} kcal")
     if intensity:
