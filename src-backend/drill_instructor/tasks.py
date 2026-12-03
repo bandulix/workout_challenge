@@ -269,8 +269,6 @@ def post_workout_comment(self, workout_id):
         drill_instructor__enabled=True,
     ).select_related("drill_instructor", "drill_instructor__persona")
 
-    summary, duration_min = format_workout_summary(workout)
-
     posted = 0
     for competition in competitions:
         config = competition.drill_instructor
@@ -289,13 +287,20 @@ def post_workout_comment(self, workout_id):
             )
             continue
 
+        from workouts.ski_distance import SKI_SPORTS, downhill_km, uses_downhill
+        downhill = uses_downhill(competition)
+        summary, duration_min = format_workout_summary(workout, downhill=downhill)
+        distance_km = float(workout.distance) if workout.distance is not None else None
+        if downhill and workout.sport_type in SKI_SPORTS:
+            distance_km = downhill_km(workout) or None
         rank, total_participants, my_total, leader_total, target_user = _user_rank(workout, competition)
         user_prompt = build_workout_prompt(
             user_first_name=workout.user.first_name or workout.user.username or "Athlete",
             username=workout.user.username or "",
             sport_type=workout.sport_type,
             duration_minutes=duration_min or 0,
-            distance_km=float(workout.distance) if workout.distance is not None else None,
+            distance_km=distance_km,
+            downhill=downhill and workout.sport_type in SKI_SPORTS,
             kcal=float(workout.kcal) if workout.kcal is not None else None,
             intensity=workout.intensity_category or 0,
             competition_name=competition.name,
@@ -904,7 +909,10 @@ def _post_photo_roast(config, photo, roast_model, image_path, parent=None):
     author_first_name = photo.user.first_name or photo.user.username or "Athlete"
     portrait_path = _persona_portrait_path(persona)
     workout = _workout_answered_to(photo, parent)
-    workout_summary = format_workout_summary(workout)[0] if workout is not None else ""
+    from workouts.ski_distance import uses_downhill
+    workout_summary = format_workout_summary(
+        workout, downhill=uses_downhill(config.competition),
+    )[0] if workout is not None else ""
     sport_type = getattr(workout, "sport_type", "") if workout is not None else ""
 
     # dall-e-2 is single-image only; claiming a face lock without sending
@@ -1057,7 +1065,10 @@ def remix_echo_art(self, echo_id, uploaded_by_id=None):
     unit = "km" if echo.metric == "distance" else "min"
     metric_label = f"{echo.metric_value:g} {unit} {echo_sport_label(echo.sport_type)}"
     if echo.holder_workout_id:
-        richer, _ = format_workout_summary(echo.holder_workout)
+        from workouts.ski_distance import uses_downhill
+        richer, _ = format_workout_summary(
+            echo.holder_workout, downhill=uses_downhill(echo.config.competition),
+        )
         if richer:
             metric_label = richer
     lock_portrait = bool(portrait_path) and roast_model != "dall-e-2"

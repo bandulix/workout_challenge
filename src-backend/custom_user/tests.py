@@ -1104,6 +1104,7 @@ class HealthWorkoutMappingTests(TestCase):
         self.assertEqual(props["elevation_m"], 1860.4)
         self.assertEqual(props["runs"], 11)
         self.assertEqual(props["distance"], 28.6)
+        self.assertEqual(props["downhill_km"], 28.6)
 
     def test_samsung_altitude_gain_alias_and_values_array(self):
         from .health import workout_to_props
@@ -1222,6 +1223,8 @@ class HealthWorkoutMappingTests(TestCase):
         ))
         self.assertEqual(props["sport_type"], "BackcountrySki")
         self.assertEqual(props["runs"], 3)
+        self.assertEqual(props["distance"], 5.0)
+        self.assertEqual(props["downhill_km"], 3.5)
 
     def test_distance_from_health_connect_laps(self):
         # ExerciseSessionRecord often has no session distance; laps carry
