@@ -14,6 +14,7 @@ import {HallOfRoasts, SquadOrbit, trainedSummary, coachAccentStyle, accentHex} f
 import {useGetCompetitionsQuery} from "../utils/reducers/competitionsSlice";
 import {useGetUserByIdQuery} from "../utils/reducers/usersSlice";
 import {timeAgo} from "../utils/time";
+import {feedKindLabel} from "../utils/feedKindLabel";
 import {calendarKey} from "../utils/siteTime";
 import usePollingInterval from "../utils/usePollingInterval";
 import {usePaneLayout} from "../utils/useWideLayout";
@@ -32,23 +33,6 @@ const FALLBACK_PERSONA = {name: "Your Coach", tagline: "Waiting for orders.", av
 
 // Mood drives orbit motion + labels; persona theme_color owns chrome accent.
 
-const KIND_LABEL = {
-    activity: "Workout",
-    push: "Ping",
-    nudge: "Nudge",
-    photo: "Photo",
-    order: "Order",
-    briefing: "Briefing",
-    test: "Preview",
-    dunce: "Dunce",
-    handover: "Handover",
-    sigh: "Missed",
-    echo: "Echo",
-    claim: "Claimed",
-    war: "War",
-    duel: "Duel",
-    skiweek: "Ski week",
-};
 
 
 function CoachQuote({message, empty, accentStyle}) {
@@ -57,7 +41,7 @@ function CoachQuote({message, empty, accentStyle}) {
             ? (displayCoachText(message.body) || `${message.author_name || "Someone"} shared a photo in the feed.`)
             : displayCoachText(message.body))
         : null;
-    const kind = message ? (KIND_LABEL[message.kind] || "Latest") : null;
+    const kind = message ? feedKindLabel(message.kind, "Latest") : null;
     const who = message
         ? (message.kind === "photo" ? message.author_name : message.athlete_name)
         : null;

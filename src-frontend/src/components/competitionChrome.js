@@ -12,6 +12,7 @@ import DrillInstructorConfigForm from "../forms/drillInstructorConfigForm";
 import ActivityGoalsForm from "../forms/activityGoalsForm";
 import {sportLabelShort} from "../utils/sports";
 import {calendarKey, daysBetweenKeys, getSiteTimeZone} from "../utils/siteTime";
+import {feedKindLabel} from "../utils/feedKindLabel";
 import {EmptyState, PaneHead, paneCardClass} from "./uiBits";
 import {MissingCard} from "./designBits";
 import {useGetUserByIdQuery} from "../utils/reducers/usersSlice";
@@ -230,24 +231,6 @@ export function CompetitionHead({competition, feed, isOwner, goals, user, archiv
 // language for workouts, photos, and coach announcements. First paint
 // shows the 10 newest posts; "Show more" pages back from there.
 const FEED_PAGE = 10;
-
-const KIND_LABEL = {
-    activity: "Workout",
-    push: "Ping",
-    nudge: "Nudge",
-    photo: "Photo",
-    order: "Order",
-    test: "Preview",
-    dunce: "Dunce",
-    handover: "Handover",
-    sigh: "Missed",
-    echo: "Echo",
-    claim: "Claimed",
-    war: "War",
-    duel: "Duel",
-    skiweek: "Ski week",
-    meter: "Après meter",
-};
 
 function dayLabel(iso) {
     if (!iso) return "";
@@ -940,7 +923,7 @@ function PhotoMessage({message, persona, canReply, defaultOpen, now}) {
 
 
 export function AnnouncementPost({message, persona, canReply, defaultOpen}) {
-    const kind = KIND_LABEL[message.kind] || "Coach";
+    const kind = feedKindLabel(message.kind);
     const coachBody = cleanBody(message.body);
     const {src} = useProtectedImage(message.image, "card");
     const [lightbox, setLightbox] = useState(false);
