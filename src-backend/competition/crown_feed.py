@@ -1,0 +1,180 @@
+"""Yesterday's Sambuca crown, as one feed post with a new king portrait."""
+
+import logging
+import random
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+
+logger = logging.getLogger(__name__)
+
+KING_STYLES = (
+    ("medieval", "a medieval king in a stone hall, gold crown, oil-painting light"),
+    ("space", "a space king in a starlit throne room, gold crown, cinematic portrait"),
+    ("disco", "a disco king under a mirror ball, gold crown, 1970s portrait"),
+    ("alpine", "an alpine hut king beside carved wood, gold crown, warm lamp light"),
+    ("baroque", "a baroque king in a gilded frame, gold crown, rich velvet"),
+    ("jazz", "a jazz-club king under a spotlight, gold crown, smoky portrait"),
+    ("pirate", "a pirate king on a lantern-lit deck, gold crown, painted portrait"),
+    ("neon", "a neon-city king at night, gold crown, sharp portrait light"),
+)
+
+LINES = {
+    "en": {
+        1: "{names} wore yesterday's crown.",
+        2: "Two nights running. {names} kept the crown.",
+        3: "Three in a row. A little dynasty is starting for {names}.",
+        4: "{n} nights straight. The crown has {names}'s name on it.",
+    },
+    "de": {
+        1: "{names} trug gestern die Krone.",
+        2: "Zwei Nächte hintereinander. {names} hat die Krone noch.",
+        3: "Drei in Folge. {names} gründet eine Dynastie.",
+        4: "{n} Nächte am Stück. {names} kann gleich in der Krone schlafen.",
+    },
+}
+
+
+def crown_streak(campaign, user_id, day):
+    """Consecutive crown days ending on ``day``. A gap resets the count. Ties count."""
+    from .models import SambucaCrown
+
+    count = 0
+    cursor = day
+    while SambucaCrown.objects.filter(
+        settlement__campaign=campaign,
+        settlement__resort_day=cursor,
+        user_id=user_id,
+    ).exists():
+        count += 1
+        cursor -= timedelta(days=1)
+        if count > 60:
+            break
+    return count
+
+
+def choose_style(previous):
+    options = [row for row in KING_STYLES if row[0] != previous] or list(KING_STYLES)
+    return random.choice(options)
+
+
+def _join(names, language):
+    if not names:
+        return "The crew" if language != "de" else "Die Runde"
+    if len(names) == 1:
+        return names[0]
+    glue = " und " if language == "de" else " and "
+    if len(names) == 2:
+        return glue.join(names)
+    return ", ".join(names[:-1]) + glue + names[-1]
+
+
+def crown_caption(names, streaks, language):
+    catalog = LINES.get(language) or LINES["en"]
+    best = max(streaks or [1])
+    key = best if best in (1, 2, 3) else 4
+    line = catalog[key].format(names=_join(names, language), n=best)
+    return line
+
+
+def _previous_style(campaign, day):
+    from .models import CrownFeedPost
+    previous = (
+        CrownFeedPost.objects.filter(campaign=campaign, resort_day__lt=day)
+        .exclude(style="")
+        .order_by("-resort_day")
+        .first()
+    )
+    return previous.style if previous else ""
+
+
+def ensure_crown_post(settlement, *, painter=None):
+    """Post the crown once. Image work is optional and must not block the line."""
+    from drill_instructor.models import DrillInstructorMessage
+    from drill_instructor.tasks import _post_coach_line
+
+    from .skiweek import _active_coach
+
+    winners = list(settlement.crowns.select_related("user"))
+    if not winners or settlement.winning_count <= 0:
+        return None
+    config = _active_coach(settlement.campaign)
+    if config is None:
+        return None
+    language = (config.persona.language if config.persona_id else None) or "en"
+    users = [row.user for row in winners]
+    names = [user.first_name or user.username for user in users]
+    streaks = [crown_streak(settlement.campaign, user.id, settlement.resort_day) for user in users]
+    body = crown_caption(names, streaks, language)
+    style_slug, _prompt = choose_style(_previous_style(settlement.campaign, settlement.resort_day))
+    from .models import CrownFeedPost
+    try:
+        with transaction.atomic():
+            post, _created = CrownFeedPost.objects.get_or_create(
+                campaign=settlement.campaign,
+                resort_day=settlement.resort_day,
+                defaults={"style": style_slug},
+            )
+    except IntegrityError:
+        post = CrownFeedPost.objects.get(campaign=settlement.campaign, resort_day=settlement.resort_day)
+    if post.message_id:
+        return post
+    if not post.style:
+        post.style = style_slug
+        post.save(update_fields=["style"])
+    message = _post_coach_line(config, DrillInstructorMessage.KIND_SKIWEEK, body, send_push=False)
+    post.message_id = message.pk
+    post.save(update_fields=["message_id"])
+    if not message.image:
+        if painter is not None:
+            paint_crown_portrait(post.pk, painter=painter)
+        else:
+            from competition.tasks import paint_crown_portrait_task
+            paint_crown_portrait_task.delay(post.pk)
+    return post
+
+
+def paint_crown_portrait(post_id, painter=None):
+    """Attach a brand-new portrait. A missing photo or a failed model leaves the line."""
+    from django.core.files.base import ContentFile
+
+    from drill_instructor.models import DrillInstructorMessage
+
+    from .models import CrownFeedPost
+
+    post = CrownFeedPost.objects.filter(pk=post_id).select_related("campaign").first()
+    if post is None or not post.message_id:
+        return None
+    message = DrillInstructorMessage.objects.filter(pk=post.message_id).first()
+    if message is None or message.image:
+        return message
+    settlement = post.campaign.settlements.filter(resort_day=post.resort_day).first()
+    if settlement is None:
+        return message
+    paths = []
+    for crown in settlement.crowns.select_related("user"):
+        picture = crown.user.profile_picture
+        if picture:
+            try:
+                paths.append(picture.path)
+            except Exception:
+                logger.info("Crown portrait skipped a profile picture", exc_info=True)
+    if not paths:
+        return message
+    prompt = dict(KING_STYLES).get(post.style) or KING_STYLES[0][1]
+    prompt = (
+        f"Edit the person in this photo into {prompt}. "
+        "One royal portrait, gold crown, no extra people, no text."
+    )
+    data = None
+    if painter is not None:
+        data = painter(paths, prompt)
+    else:
+        from drill_instructor.llm_client import check_image_edit_capability, generate_roast_image
+        model = check_image_edit_capability()
+        if model:
+            data, _error = generate_roast_image(paths[0], prompt, model, extra_image_paths=paths[1:])
+    if not data:
+        return message
+    message.image.save(f"crown-{post.pk}-{post.style}.png", ContentFile(data), save=True)
+    return message

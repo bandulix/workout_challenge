@@ -17,6 +17,16 @@ def settle_skiweek_crowns(self):
     from django.utils import timezone
     try:
         crowns = settle_due_crowns()
+        from competition.crown_feed import ensure_crown_post
+        from competition.models import SambucaSettlement as SettledCrown
+        for settlement_id in crowns.get("ids") or []:
+            settlement = SettledCrown.objects.filter(pk=settlement_id).first()
+            if settlement is None:
+                continue
+            try:
+                ensure_crown_post(settlement)
+            except Exception:
+                logger.warning("Crown feed post skipped for settlement %s", settlement_id, exc_info=True)
         teasers = post_due_teasers()
         portraits = 0
         now = timezone.now()
@@ -38,6 +48,16 @@ def settle_skiweek_crowns(self):
     except Exception:
         logger.exception("Ski week crown settle failed")
         return {"settled": 0}
+
+
+@app.task(bind=True, max_retries=0, time_limit=240, soft_time_limit=210)
+def paint_crown_portrait_task(self, post_id):
+    """King portrait for one crown post. The feed line is already saved."""
+    from competition.crown_feed import paint_crown_portrait
+    try:
+        paint_crown_portrait(post_id)
+    except Exception:
+        logger.exception("Crown portrait failed for post %s", post_id)
 
 
 @app.task(bind=True, max_retries=1, default_retry_delay=30, time_limit=120, soft_time_limit=90)
