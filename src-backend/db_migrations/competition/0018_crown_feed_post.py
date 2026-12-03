@@ -5,7 +5,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("competition", "0016_yellow_card"),
+        ("competition", "0017_disable_removed_schedules"),
     ]
 
     operations = [
