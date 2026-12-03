@@ -790,6 +790,20 @@ class SambucaCrown(models.Model):
         return f"Crown {self.settlement_id} user {self.user_id}"
 
 
+class CrownFeedPost(models.Model):
+    """One feed post per settled crown day. The style is how that day's portrait varied."""
+
+    campaign = models.ForeignKey(SkiWeekCampaign, on_delete=models.CASCADE, related_name="crown_posts")
+    resort_day = models.DateField()
+    style = models.CharField(max_length=24, blank=True, default="")
+    message_id = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["campaign", "resort_day"], name="one_crown_post_per_day"),
+        ]
+
+
 class SkiWeekTeaser(models.Model):
     """One coach countdown line per milestone. The unique key is the dedupe."""
 
