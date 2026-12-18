@@ -40,6 +40,8 @@ export default function SeasonBoard({competitionId, user, onOpen}) {
     if (!expedition?.enabled || !Array.isArray(expedition.milestones)) return null;
 
     const progress = Math.max(0, Math.min(100, Number(expedition.progress_percent) || 0));
+    const pace = Number(expedition.pace_percent);
+    const hasPace = Number.isFinite(pace) && pace > 0;
     const title = expedition.route_title || expedition.objective_title || "Expedition";
     const count = Number(expedition.participant_count) || 0;
     const percentLabel = shownPercent(progress);
@@ -48,7 +50,7 @@ export default function SeasonBoard({competitionId, user, onOpen}) {
         <>
             <SeasonDrop/>
             <button
-                aria-label={`Open the trail: ${title}, ${percentLabel}%`}
+                aria-label={`Open the trail: ${title}, ${percentLabel}% trail complete`}
                 className="season-bleed mb-0 block overflow-hidden pb-5 text-left text-ink-950 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-volt-400"
                 onClick={onOpen}
                 type="button"
@@ -59,8 +61,13 @@ export default function SeasonBoard({competitionId, user, onOpen}) {
                     the row and ellipsize to a couple of characters. */}
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 px-5 pt-6 sm:pt-7 md:gap-x-4">
                     <ProfileAvatar className="shrink-0" size={52} user={user}/>
-                    <div className="flex items-center justify-between gap-3">
-                        <p className="t-pane min-w-0 text-muted">{title}</p>
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="t-pane min-w-0 text-muted">{title}</p>
+                            <p className="mt-0.5 text-xs text-muted">
+                                Crew trail complete{hasPace ? ` · target pace ${shownPercent(pace)}%` : ""}
+                            </p>
+                        </div>
                         <p className="shrink-0 font-display text-5xl leading-none tabular-nums text-volt-400 sm:text-6xl">{percentLabel}%</p>
                     </div>
                     <h1 className="t-hero col-start-2 break-words">{user?.first_name}</h1>
@@ -77,7 +84,9 @@ export default function SeasonBoard({competitionId, user, onOpen}) {
                     <ExpeditionRouteMap expedition={expedition} fillWidth={wide} key={drawKey} progress={progress} stage/>
                 </div>
                 <div className="flex items-center justify-between px-5 pb-1 pt-2">
-                    <span className="text-sm text-muted">{count} on the trail</span>
+                    <span className="text-sm text-muted">
+                        {count} on the trail
+                    </span>
                     <ChevronRight aria-hidden="true" className="h-5 w-5 text-muted"/>
                 </div>
             </button>

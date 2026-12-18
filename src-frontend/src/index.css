@@ -875,13 +875,15 @@ body, #root {
 }
 @media (max-width: 599px) {
   .wc-page-wrap:not(.is-public) {
-    padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (min-width: 600px) {
   .wc-page-wrap:not(.is-public) {
     padding-left: 7.5rem;
-    padding-bottom: 2rem;
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (min-width: 880px) {

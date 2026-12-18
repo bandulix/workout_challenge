@@ -13,21 +13,20 @@ export default function AppBackdrop({forceCinematic = false}) {
     const {webp, jpg} = useMemo(() => backdropUrls(), []);
 
     const veil = cinematic
-        ? "bg-gradient-to-b from-ink-950/25 via-ink-950/40 to-ink-950/88"
+        ? "bg-gradient-to-b from-ink-950/35 via-ink-950/55 to-ink-950/92"
         : onCoach
-            ? "bg-gradient-to-b from-ink-950/45 via-ink-950/58 to-ink-950/82"
-            : "bg-gradient-to-b from-ink-950/35 via-ink-950/50 to-ink-950/78";
+            ? "bg-gradient-to-b from-ink-950/78 via-ink-950/86 to-ink-950/96"
+            : "bg-gradient-to-b from-ink-950/74 via-ink-950/84 to-ink-950/95";
+
+    const imgOpacity = cinematic ? "" : onCoach ? " opacity-35" : " opacity-45";
 
     return (
         <div className="app-backdrop" aria-hidden="true">
             <picture>
                 <source srcSet={webp} type="image/webp"/>
-                <img src={jpg} alt="" className={"app-backdrop-img animate-kenburns" + (onCoach ? " opacity-85" : "")}/>
+                <img src={jpg} alt="" className={"app-backdrop-img animate-kenburns" + imgOpacity}/>
             </picture>
             <div className={"app-backdrop-veil absolute inset-0 " + veil}/>
-            {!cinematic && !onCoach && (
-                <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-white/10 blur-3xl"/>
-            )}
         </div>
     );
 }

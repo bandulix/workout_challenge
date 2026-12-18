@@ -275,10 +275,19 @@ export function HomeOrderCard({order, accent}) {
             {(order.band || order.disclaimer) && (
                 <p className="mt-1 text-xs text-muted">{order.disclaimer || READINESS_DISCLAIMER}</p>
             )}
-            <Link to="/coach"
-                  className="mt-1 inline-flex min-h-[44px] items-center text-sm font-bold text-ink-950 underline decoration-volt-400 decoration-2 underline-offset-4 dark:text-white">
-                Say more
-            </Link>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event("wc:open-log"))}
+                    className="inline-flex min-h-[44px] items-center btn-plate px-4 py-2 text-xs font-bold"
+                >
+                    Log Session
+                </button>
+                <Link to="/coach"
+                      className="inline-flex min-h-[44px] items-center text-sm font-bold text-ink-950 underline decoration-volt-400 decoration-2 underline-offset-4 dark:text-white">
+                    Say more
+                </Link>
+            </div>
         </article>
     );
 }

@@ -108,12 +108,15 @@ function CompetitionPickerPanel({onClose, onCreate, currentId}) {
     return (
         <DockPanel title="Your challenges">
             <div className="space-y-0.5">
-                {(competitions || []).map((c) => (
+                {(competitions || []).map((c) => {
+                    const active = String(c.id) === String(currentId);
+                    return (
                     <button key={c.id}
                             onClick={() => {onClose(); navigate(`/competition/${c.id}`);}}
                             className={"w-full flex items-center gap-3 text-left px-3 py-2.5 rounded-2xl hover:bg-ink-950/8 dark:hover:bg-white/10 min-h-[48px] " +
-                                (String(c.id) === String(currentId) ? "bg-volt-400/15" : "")}>
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-volt-400/25 text-volt-800 dark:text-volt-300">
+                                (active ? "bg-volt-400/15" : "")}>
+                        <span className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-full " +
+                            (active ? "bg-volt-400/20 text-volt-300" : "bg-white/8 text-muted")}>
                             <Flag className="h-4 w-4"/>
                         </span>
                         <span className="min-w-0 flex-1">
@@ -122,7 +125,8 @@ function CompetitionPickerPanel({onClose, onCreate, currentId}) {
                         </span>
                         <ChevronRight className="h-4 w-4 text-gray-400 shrink-0"/>
                     </button>
-                ))}
+                    );
+                })}
                 {isSuccess && competitions?.length === 0 && (
                     <p className="text-sm text-gray-500 dark:text-gray-400 px-3 py-3">No challenges yet. Start one below.</p>
                 )}

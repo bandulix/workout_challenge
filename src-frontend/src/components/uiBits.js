@@ -52,15 +52,21 @@ export function Chip({children}) {
     );
 }
 
-export function EmptyState({title, body, actionLabel, onAction, persona}) {
+export function EmptyState({title, body, actionLabel, onAction, persona, icon: Icon = null}) {
     return (
         <div className="flex flex-col items-center text-center py-8 px-4">
-            <PersonaAvatar persona={persona || {avatar: "megaphone", theme_color: "#d7ff3e"}} size={56} glow/>
+            {Icon ? (
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/8 text-muted" aria-hidden="true">
+                    <Icon className="h-6 w-6" strokeWidth={1.75}/>
+                </span>
+            ) : (
+                <PersonaAvatar persona={persona || {avatar: "megaphone", theme_color: "#d7ff3e"}} size={56} glow/>
+            )}
             <p className="mt-3 font-semibold text-ink-950 dark:text-gray-100">{title}</p>
             {body && <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-xs">{body}</p>}
             {onAction && actionLabel && (
                 <button type="button" onClick={onAction}
-                        className="mt-4 px-5 py-2.5 btn-plate text-sm font-bold transition">
+                        className="mt-4 px-5 py-2.5 btn-plate text-sm font-bold transition min-h-[44px]">
                     {actionLabel}
                 </button>
             )}

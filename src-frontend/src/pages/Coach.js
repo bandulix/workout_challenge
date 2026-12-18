@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useState} from "react";
-import {Link} from "react-router-dom";
+import {Link, useNavigate} from "react-router-dom";
 import {Megaphone, ChevronRight, Radio, ScrollText} from "lucide-react";
 import {PageWrapper} from "../utils/miscellaneous";
 
@@ -99,6 +99,7 @@ function CoachHero({persona, config, message: latest, briefing, ownedCompetition
                 visionCapable={Boolean(config.vision_capable)}
                 meId={meId}
                 hero={hero}
+                compactCoach
             />
         );
     }
@@ -155,6 +156,15 @@ function CoachHero({persona, config, message: latest, briefing, ownedCompetition
                                                 ? "No coach on duty yet. Pick a persona and unleash them on your challenge."
                                                 : "Once your challenge's organizer enables the coach, the banter lands here.")}
                                     </p>
+                                    {config && (
+                                        <button
+                                            type="button"
+                                            onClick={() => window.dispatchEvent(new Event("wc:open-log"))}
+                                            className="relative mt-3 inline-flex min-h-[44px] items-center btn-plate px-4 py-2 text-xs font-bold"
+                                        >
+                                            Log Session
+                                        </button>
+                                    )}
                                 </div>
                             }
                         />
@@ -253,7 +263,11 @@ function CoachPage() {
         return Object.values(competitions).filter((c) => c.owner === user.id);
     }, [competitions, user]);
 
+    const navigate = useNavigate();
     const wide = usePaneLayout();
+    const postPhotoDestination = heroConfig?.competition
+        ? () => navigate(`/competition/${heroConfig.competition}?tab=feed`)
+        : () => window.dispatchEvent(new Event("wc:open-log"));
 
     return (
         <PageWrapper>
@@ -289,7 +303,7 @@ function CoachPage() {
                                 </div>
                                 <div className="flex flex-col gap-4 stagger-in">
                                     <CoachVoteBox configs={configs} preferredConfigId={heroConfig?.id}/>
-                                    {mediaReady && <HallOfRoasts cards={hall} persona={heroPersona}/>}
+                                    {mediaReady && <HallOfRoasts cards={hall} onPostPhoto={postPhotoDestination}/>}
                                     <PushOptInCard/>
                                 </div>
                             </div>
@@ -297,7 +311,7 @@ function CoachPage() {
                             <div className="flex flex-col gap-4 stagger-in">
                                 {heroConfig && <CoachHandover configId={heroConfig.id} enabled={heroConfig.enabled}/>}
                                 <CoachVoteBox configs={configs} preferredConfigId={heroConfig?.id}/>
-                                {mediaReady && <HallOfRoasts cards={hall} persona={heroPersona}/>}
+                                {mediaReady && <HallOfRoasts cards={hall} onPostPhoto={postPhotoDestination}/>}
                                 <PushOptInCard/>
                             </div>
                         )}

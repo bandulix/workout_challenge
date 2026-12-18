@@ -158,4 +158,12 @@ describe("activity coach post", () => {
         expect(screen.getByText("That run looked honest. The hill did not clap.")).toBeTruthy();
         expect(screen.queryByRole("img", {name: /Coach edit/i})).toBeNull();
     });
+
+    it("opens the shareable workout recap card modal from a feed post", () => {
+        renderPost();
+        fireEvent.click(screen.getByRole("button", {name: "Share Charlotte's Run recap"}));
+        expect(screen.getByRole("dialog", {name: "Share recap card"})).toBeTruthy();
+        expect(screen.getByTestId("share-recap-preview")).toBeTruthy();
+        expect(screen.getByRole("button", {name: /Download PNG/i})).toBeTruthy();
+    });
 });

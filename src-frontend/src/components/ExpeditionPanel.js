@@ -304,7 +304,7 @@ export function ExpeditionRouteMap({expedition, progress, bare = false, stage = 
                         <line stroke="currentColor" strokeDasharray="2 2" strokeWidth="1.5"
                             x1={pacePosition.x} x2={pacePosition.x} y1={pacePosition.y - 26} y2={pacePosition.y + 8}/>
                         <path d={`M ${pacePosition.x} ${pacePosition.y - 26} l 14 5 l -14 5 z`} fill="currentColor"/>
-                        <text fill="currentColor" fontSize="8" x={pacePosition.x + 16} y={pacePosition.y - 17}>today</text>
+                        <text fill="currentColor" fontSize="8" x={pacePosition.x + 16} y={pacePosition.y - 17}>pace</text>
                     </g>
                 )}
                 {ROUTE_POSITIONS.map((point) => {
@@ -423,7 +423,7 @@ function statusLine(expedition) {
         headline = weekMaxed ? "Crew fully charged this week" : "Crew on pace";
         tone = "text-volt-700 dark:text-volt-300";
     } else if (Number.isFinite(pace)) {
-        headline = `Crew ${percent(pace - progress)}% behind today's flag`;
+        headline = `Crew ${percent(pace - progress)}% behind today's flag (${percent(pace)}% target pace)`;
         tone = "text-warning-text";
     } else {
         headline = `Crew at ${percent(progress)}%`;
@@ -638,14 +638,16 @@ export function ExpeditionTimeline({expedition, canRematch = false, onRematch}) 
                 <span className={`block text-sm font-semibold ${status.tone}`} role="status">{status.headline}</span>
                 {status.detail && <span className="mt-0.5 block text-sm text-muted">{status.detail}</span>}
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                    <StatTile label="Route" value={`${groupProgress}%`} primary/>
+                    <StatTile label="Trail complete" value={`${groupProgress}%`} primary/>
                     <StatTile
-                        label={expedition.this_week?.earned_points != null ? "This week" : (Number.isFinite(Number(expedition.personal_progress_percent)) ? "You" : "Crew")}
+                        label={expedition.this_week?.earned_points != null ? "This week" : (Number.isFinite(Number(expedition.pace_percent)) ? "Target pace" : (Number.isFinite(Number(expedition.personal_progress_percent)) ? "Your share" : "Crew"))}
                         value={expedition.this_week?.earned_points != null
                             ? points(expedition.this_week.earned_points)
-                            : (Number.isFinite(Number(expedition.personal_progress_percent))
-                                ? `${percent(expedition.personal_progress_percent)}%`
-                                : String(expedition.participant_count || 0))}
+                            : (Number.isFinite(Number(expedition.pace_percent))
+                                ? `${percent(expedition.pace_percent)}%`
+                                : (Number.isFinite(Number(expedition.personal_progress_percent))
+                                    ? `${percent(expedition.personal_progress_percent)}%`
+                                    : String(expedition.participant_count || 0)))}
                         unit={expedition.this_week?.earned_points != null ? "pts" : undefined}
                     />
                 </div>
