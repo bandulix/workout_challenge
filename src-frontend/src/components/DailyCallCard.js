@@ -275,7 +275,7 @@ export default function DailyCallCard({
                             {call.chips.map((chip) => (
                                 <span
                                     key={chip.id}
-                                    className="rounded-full bg-white/8 px-2.5 py-1 text-xs font-semibold text-white/85 tabular-nums"
+                                    className="inline-flex items-center rounded-full border border-white/10 bg-[var(--surface-2)] px-2.5 py-1 text-xs font-semibold text-white/85 tabular-nums"
                                 >
                                     {chip.label}
                                 </span>

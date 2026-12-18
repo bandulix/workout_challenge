@@ -179,7 +179,7 @@ export default function CoachVoteBox({configs, preferredConfigId}) {
                 {tiedLeaders ? " Tied coaches are drawn at random." : ""}
             </p>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 items-stretch gap-3">
                 {shown.map((c) => {
                     const selected = ballot.my_vote === c.persona.id;
                     const onDuty = ballot.current_persona === c.persona.id;
@@ -190,23 +190,23 @@ export default function CoachVoteBox({configs, preferredConfigId}) {
                                 aria-pressed={selected}
                                 aria-label={`Vote for ${c.persona.name}`}
                                 data-selected={selected ? "true" : undefined}
-                                className={"min-w-0 rounded-3xl glass-card p-3 text-center transition active:scale-[0.97] disabled:opacity-60 " +
+                                className={"flex h-full min-w-0 flex-col items-center justify-start rounded-3xl glass-card p-3 text-center transition active:scale-[0.97] disabled:opacity-60 " +
                                     (selected ? "" : "hover:bg-white/5")}
                                 style={{
                                     ...coachAccentStyle(accent),
                                     ...(selected ? {boxShadow: `0 0 0 2px ${accent}, 0 0 18px ${accent}66`} : {}),
                                 }}>
-                            <PersonaAvatar persona={c.persona} size={56} glow={selected || onDuty} className="mx-auto"/>
-                            <p className="mt-2 text-[12px] font-bold leading-tight truncate">{c.persona.name}</p>
-                            <p className="mt-0.5 text-xs text-gray-400">
+                            <PersonaAvatar persona={c.persona} size={56} glow={selected || onDuty}/>
+                            <p className="mt-2 w-full text-[12px] font-bold leading-tight truncate">{c.persona.name}</p>
+                            <p className="mt-0.5 w-full truncate text-xs text-gray-400 tabular-nums">
                                 {c.votes} {c.votes === 1 ? "vote" : "votes"}
                                 {c.leading && c.votes > 0 ? (tiedLeaders ? " · tie" : " · lead") : ""}
                             </p>
                             {selected ? (
-                                <p className="mt-1 text-xs font-extrabold uppercase tracking-wide"
+                                <p className="mt-1 w-full truncate text-xs font-extrabold uppercase tracking-wide"
                                    style={{color: accent}}>Your vote</p>
                             ) : onDuty ? (
-                                <p className="mt-1 text-xs font-extrabold uppercase tracking-wide"
+                                <p className="mt-1 w-full truncate text-xs font-extrabold uppercase tracking-wide"
                                    style={{color: accent}}>On duty</p>
                             ) : null}
                         </button>
