@@ -455,7 +455,7 @@ def create_card(campaign, kind, users, uploads, *, day=None, editor=None, writer
             if kind == SkiPhotoCard.KIND_CORONATION:
                 card.subjects.set(users)
     except IntegrityError:
-        raise SkiPhotoError("already")
+        raise SkiPhotoError("already") from None
 
     names = _names(users)
     # The live image edit blocks for up to three minutes. The upload
@@ -511,6 +511,7 @@ def coronate_if_ready(campaign, settlement, *, editor=None, writer=None):
             uploads.append(SimpleUploadedFile(f"{user.id}.jpg", picture.read(), content_type="image/jpeg"))
             picture.close()
         except Exception:
+            logger.debug("Skipping unreadable avatar for user %s", user.id)
             continue
     if not uploads:
         return None

@@ -30,6 +30,21 @@ export const competitionsApi = createApi({
             }),
             providesTags: (result, error, id) => [{type: 'Competition', id}],
         }),
+        getSquadBoost: builder.query({
+            query: (id) => ({
+                url: `competition/${id}/squad-boost/`,
+                method: 'GET',
+            }),
+            providesTags: (result, error, id) => [{type: 'Competition', id}],
+        }),
+        launchSquadBoost: builder.mutation({
+            query: ({id, ...body}) => ({
+                url: `competition/${id}/squad-boost/`,
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: (result, error, {id}) => [{type: 'Competition', id}, 'Competition'],
+        }),
         getCrownGallery: builder.query({
             query: (id) => ({
                 url: `competition/${id}/skiweek/crowns/`,
@@ -148,6 +163,8 @@ export const {
     useGetCompetitionsQuery,
     useGetCompetitionByIdQuery,
     useGetExpeditionByCompetitionQuery,
+    useGetSquadBoostQuery,
+    useLaunchSquadBoostMutation,
     useGetSkiWeekByCompetitionQuery,
     useGetCrownGalleryQuery,
     useGetHallArchiveQuery,

@@ -37,6 +37,7 @@ import {toast} from "../utils/toasts";
 import usePollingInterval from "../utils/usePollingInterval";
 import {CompetitionHead, CoachCorner} from "../components/competitionChrome";
 import EchoLiveStrip from "../components/EchoLiveStrip";
+import SquadBoostCard from "../components/SquadBoostCard";
 import {ScoreRing, Segmented} from "../components/polishBits";
 import {rankPeople, windowTotal} from "../utils/boardPeriod";
 import {challengeCountdownLabel} from "../utils/challenge";
@@ -478,7 +479,7 @@ export function IndividualLeaderboardBox({stats, userId, feed}) {
                 </>
             )}
             {pinMe && meRow && (
-                <div className="pointer-events-none fixed inset-x-0 z-30 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] px-3 md:bottom-4 md:left-[7.5rem] md:right-4 md:px-0">
+                <div className="pointer-events-none fixed inset-x-0 z-30 bottom-[calc(7.25rem+env(safe-area-inset-bottom))] px-3 md:bottom-4 md:left-[7.5rem] md:right-4 md:px-0">
                     <div className="glass-dock pointer-events-auto rounded-2xl px-2 py-1">
                         <BoardRow bare row={meRow} mine maxScore={maxScore} onPick={(person) => {
                             meRowRef.current?.scrollIntoView({
@@ -826,6 +827,11 @@ export default function Competition() {
                         )}
                         {!wide && hasTrail && (
                             <ExpeditionTeaser expedition={expedition} onOpen={() => setTab("trail")}/>
+                        )}
+                        {competition && (
+                            <Isolate fallback={null}>
+                                <SquadBoostCard competitionId={competition.id}/>
+                            </Isolate>
                         )}
                         {competition && <EchoLiveStrip competitionId={competition.id} userId={user?.id} archiveHost={echoArchiveHost} placeArchiveInHeader/>}
                         {crowns?.days?.length ? (

@@ -51,25 +51,26 @@ export function ChallengeTabBar({tab, onChange, dragRatio = 0, tabs = CHALLENGE_
     const last = tabs.length - 1;
 
     return (
-        <div className="mb-3" data-no-swipe>
-            <div className="flex items-center justify-center gap-1">
+        <div className="mb-3 max-w-full" data-no-swipe>
+            <div className="flex w-full items-center justify-center gap-0.5 sm:gap-1">
                 <button type="button" aria-label="Previous page" disabled={idx === 0}
                         onClick={() => onChange(tabs[idx - 1].id)}
-                        className={"shrink-0 h-11 w-11 rounded-full flex items-center justify-center transition " +
+                        className={"shrink-0 h-11 w-8 sm:w-11 rounded-full flex items-center justify-center transition " +
                             (idx === 0
                                 ? "text-gray-300/80 dark:text-ink-600 cursor-default"
                                 : "text-gray-400 hover:text-ink-950 dark:hover:text-white")}>
                     <ChevronLeft className="h-4 w-4"/>
                 </button>
 
-                <div className="flex items-center gap-0.5" role="tablist"
+                <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto no-scrollbar sm:flex-initial"
+                     role="tablist"
                      aria-label="Challenge pages. Swipe left or right to switch.">
                     {tabs.map((t, i) => (
                         <button key={t.id} type="button" role="tab" id={`challenge-tab-${t.id}`}
                                 aria-selected={tab === t.id}
                                 aria-controls={`challenge-panel-${t.id}`}
                                 onClick={() => onChange(t.id)}
-                                className={"relative px-3.5 py-2 min-h-[44px] text-xs font-bold uppercase tracking-[0.16em] transition " +
+                                className={"relative shrink-0 whitespace-nowrap px-2.5 sm:px-3.5 py-2 min-h-[44px] text-xs font-bold uppercase tracking-[0.08em] sm:tracking-[0.14em] transition " +
                                     (tab === t.id
                                         ? "text-ink-950 dark:text-white"
                                         : "text-muted hover:text-ink-950 dark:hover:text-white")}>
@@ -86,7 +87,7 @@ export function ChallengeTabBar({tab, onChange, dragRatio = 0, tabs = CHALLENGE_
 
                 <button type="button" aria-label="Next page" disabled={idx === last}
                         onClick={() => onChange(tabs[idx + 1].id)}
-                        className={"shrink-0 h-11 w-11 rounded-full flex items-center justify-center transition " +
+                        className={"shrink-0 h-11 w-8 sm:w-11 rounded-full flex items-center justify-center transition " +
                             (idx === last
                                 ? "text-gray-300/80 dark:text-ink-600 cursor-default"
                                 : "text-gray-400 hover:text-ink-950 dark:hover:text-white")}>

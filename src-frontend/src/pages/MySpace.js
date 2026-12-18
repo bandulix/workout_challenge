@@ -2,8 +2,10 @@ import React, {useEffect, useMemo, useState} from "react";
 import {
     Check,
     CheckCheck,
+    ChevronDown,
     Dumbbell,
     Flame,
+    Trophy,
 } from 'lucide-react';
 import {useGetWorkoutsQuery, useGetWorkoutSummaryQuery, workoutsApi} from "../utils/reducers/workoutsSlice";
 import WorkoutForm, {sportLabelShort} from "../forms/workoutForm";
@@ -14,10 +16,10 @@ import lodMapvalues from 'lodash/mapValues';
 import lodSumby from 'lodash/sumBy';
 import lodUniqby from 'lodash/uniqBy';
 import {useGetUserByIdQuery, usersApi} from "../utils/reducers/usersSlice";
-import {useGetCompetitionsQuery} from "../utils/reducers/competitionsSlice";
-import {isChallengeEnded} from "../utils/challengeArchive";
+import {useGetCompetitionsQuery, useGetExpeditionByCompetitionQuery, useGetSquadBoostQuery} from "../utils/reducers/competitionsSlice";
+import {archiveChallenge, getArchivedChallengeIds, isChallengeEnded, restoreChallenge} from "../utils/challengeArchive";
 import CompetitionArchiveRow from "../components/CompetitionArchiveRow";
-import {useGetDrillConfigsQuery} from "../utils/reducers/drillInstructorSlice";
+import {useGetComebackBenchQuery, useGetDrillConfigsQuery} from "../utils/reducers/drillInstructorSlice";
 import {WorkoutCoachNote} from "../components/competitionChrome";
 import CompetitionForm from "../forms/competitionForm";
 import PersonalGoalsForm from "../forms/personalGoalsForm";
@@ -41,17 +43,18 @@ import {statsApi} from "../utils/reducers/statsSlice";
 import {feedApi} from "../utils/reducers/feedSlice";
 import {clearBodyScrollLock} from "../utils/overlay";
 import ProfileAvatar from "../components/ProfileAvatar";
-import RivalCard from "../components/RivalCard";
 import ComebackBench from "../components/ComebackBench";
+import DailyCallCard from "../components/DailyCallCard";
+import SquadBoostCard from "../components/SquadBoostCard";
 import SeasonBoard, {pickSeasonChallenge} from "../components/SeasonBoard";
-import {StampWall, StatTile} from "../components/polishBits";
+import {Segmented, StampWall, StatTile} from "../components/polishBits";
 import {Chip, EmptyState, PaneHead, paneCardClass, SyncChip, rowClass} from "../components/uiBits";
 import usePollingInterval from "../utils/usePollingInterval";
 import TrainingHeatmap from "../components/TrainingHeatmap";
 import {toast} from "../utils/toasts";
 import {errText} from "../utils/errors";
 import {ReleaseSpark} from "../components/WhatsNew";
-import {challengeRivalCard, dismissHomeRivalCard, homeRivalChallengeSelection, homeRivalQueryParams, pinHomeRivalChallenge, unpinHomeRivalChallenge} from "../utils/challenge";
+import {challengeRivalCard, homeRivalChallengeSelection, homeRivalQueryParams} from "../utils/challenge";
 
 
 const HAND_LOG_KEY = "wc_log_by_hand";
@@ -184,7 +187,7 @@ function WorkoutRow({workout, onOpen, showDate = true}) {
     return (
         <li>
             <button type="button" onClick={() => onOpen(workout.id)} className={rowClass}>
-                <div className="h-10 w-10 rounded-2xl bg-volt-400/15 flex items-center justify-center shrink-0">
+                <div className="h-10 w-10 rounded-2xl bg-white/8 flex items-center justify-center shrink-0">
                     <Dumbbell className="h-4 w-4 text-gray-500 dark:text-white/70"/>
                 </div>
                 <div className="min-w-0 flex-1">
@@ -768,6 +771,112 @@ function StatsBox({workouts, user, summary}) {
 }
 
 
+const TROPHY_TABS = [
+    {id: "stamps", label: "Stamps"},
+    {id: "activity", label: "Heatmap"},
+    {id: "archive", label: "Archive"},
+];
+
+function TrophyCaseHistory({user, workouts, workoutSummary, competitions}) {
+    const [open, setOpen] = useState(false);
+    const [tab, setTab] = useState("stamps");
+    const [archivedIds, setArchivedIds] = useState(() => getArchivedChallengeIds());
+
+    const endedCompetitions = useMemo(
+        () => (competitions || []).filter((c) => isChallengeEnded(c.end_date)),
+        [competitions],
+    );
+    const stampCount = (user?.dog_tags || []).length;
+    const active30 = workoutSummary?.d30?.active_days ?? null;
+
+    const summaryBits = [
+        `${stampCount} ${stampCount === 1 ? "stamp" : "stamps"}`,
+        active30 != null ? `${active30} active days (30d)` : null,
+        endedCompetitions.length > 0 ? `${endedCompetitions.length} archived` : null,
+    ].filter(Boolean).join(" · ");
+
+    function handleArchive(id) {
+        archiveChallenge(id);
+        setArchivedIds(getArchivedChallengeIds());
+    }
+
+    function handleRestore(id) {
+        restoreChallenge(id);
+        setArchivedIds(getArchivedChallengeIds());
+    }
+
+    return (
+        <section aria-label="Trophy Case and History" className={"mt-4 " + paneCardClass}>
+            <button
+                type="button"
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+                className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
+            >
+                <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/8 text-muted">
+                        <Trophy className="h-5 w-5" aria-hidden="true"/>
+                    </span>
+                    <div className="min-w-0">
+                        <p className="font-display text-sm uppercase tracking-wider text-white">
+                            Trophy Case &amp; History
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-muted">{summaryBits}</p>
+                    </div>
+                </div>
+                <ChevronDown
+                    aria-hidden="true"
+                    className={"h-5 w-5 shrink-0 text-muted transition-transform duration-200 " + (open ? "rotate-180" : "")}
+                />
+            </button>
+
+            {open && (
+                <div className="mt-4 border-t border-white/10 pt-4">
+                    <div className="mb-4">
+                        <Segmented
+                            value={tab}
+                            onChange={setTab}
+                            options={TROPHY_TABS}
+                            label="Trophy Case and History sections"
+                        />
+                    </div>
+                    {tab === "stamps" && (
+                        <div>
+                            <p className="mb-3 text-xs text-muted">
+                                Earned tags glow. Locked ones stay outlines. Rings show relic progress.
+                            </p>
+                            <StampWall earned={user?.dog_tags || []}/>
+                        </div>
+                    )}
+                    {tab === "activity" && (
+                        <StatsBox workouts={workouts} user={user} summary={workoutSummary}/>
+                    )}
+                    {tab === "archive" && (
+                        endedCompetitions.length > 0 ? (
+                            <ul className="divide-y divide-ink-700/60">
+                                {endedCompetitions.map((competition) => (
+                                    <CompetitionArchiveRow
+                                        key={competition.id}
+                                        competition={competition}
+                                        archived={archivedIds.includes(String(competition.id))}
+                                        onArchive={handleArchive}
+                                        onRestore={handleRestore}
+                                    />
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="py-4 text-sm text-muted">
+                                Completed challenges will appear here once they finish.
+                            </p>
+                        )
+                    )}
+                </div>
+            )}
+        </section>
+    );
+}
+
+
 export default function MySpace() {
     const pollSlow = usePollingInterval(90000);
     const pollFast = usePollingInterval(60000);
@@ -777,7 +886,6 @@ export default function MySpace() {
             clearBodyScrollLock();
         }
     }, [navType]);
-    const [, setHomeRivalVersion] = useState(0);
 
     const {
         data: user,
@@ -807,11 +915,22 @@ export default function MySpace() {
         pollingInterval: pollFast,
     });
     const homeRivalSelection = homeRivalChallengeSelection(competitions, user?.id);
+    const activeChallengeId = homeRivalSelection?.challenge?.id
+        || (competitions || []).find((c) => !isChallengeEnded(c.end_date))?.id
+        || null;
     const seasonChallenge = pickSeasonChallenge(competitions, homeRivalSelection?.challenge);
     const rivalCardModel = challengeRivalCard(homeRivalSelection?.challenge, {
         user,
         workoutSummary,
     });
+    const {data: seasonExpedition} = useGetExpeditionByCompetitionQuery(seasonChallenge?.id, {
+        skip: !seasonChallenge?.id,
+    });
+    const {data: squadBoostData} = useGetSquadBoostQuery(activeChallengeId, {
+        skip: !activeChallengeId,
+        pollingInterval: pollFast,
+    });
+    const {data: comebackData} = useGetComebackBenchQuery(undefined, {skip: !user});
 
     const [searchParams, setSearchParams] = useSearchParams();
     const {search} = useLocation();
@@ -824,7 +943,6 @@ export default function MySpace() {
     const [showGettingStartedSettings, setShowGettingStartedSettings] = useState(false);
     const navigate = useNavigate();
     const {data: drillConfigs} = useGetDrillConfigsQuery(undefined, {skip: !user});
-    const showStamps = (user?.dog_tags?.length > 0) || (workouts || []).some((w) => w.sport_type !== "Steps");
 
     useEffect(() => {
         if (!user?.id) return undefined;
@@ -890,7 +1008,7 @@ export default function MySpace() {
                 />
             )}
 
-            <div className={"wc-dash container mx-auto p-4" + (seasonChallenge ? " relative z-10" : "")}>
+            <div className={"container mx-auto max-w-3xl p-4" + (seasonChallenge ? " relative z-10" : "")}>
                 <div className="w-full">
                     {
                         (userLoading || workoutsIsLoading || (competitionLoading && !competitions)) ? (
@@ -903,29 +1021,25 @@ export default function MySpace() {
                         )
                     }
                 </div>
-                {showStamps && user && (
-                    <section className="wc-dash-stamps mb-4">
-                        <PaneHead title="Stamps" hint="Earned tags glow. Locked ones stay outlines. Rings show progress."/>
-                        <StampWall earned={user.dog_tags}/>
-                    </section>
+                {user && !userLoading && !workoutsIsLoading && (
+                    <DailyCallCard
+                        userId={user.id}
+                        workouts={workouts}
+                        workoutSummary={workoutSummary}
+                        rivalModel={rivalCardModel}
+                        expedition={seasonExpedition}
+                        comeback={comebackData}
+                        squadBoost={squadBoostData?.active}
+                        onLogSession={() => setQuickLog(true)}
+                    />
                 )}
-                <div className={seasonChallenge ? "relative z-10 mb-6" : ""}>
-                <RivalCard
-                    model={rivalCardModel}
-                    isPinned={Boolean(rivalCardModel?.rivalIsPinned)}
-                    onPin={() => {
-                        if (!user?.id || !homeRivalSelection || !rivalCardModel?.rivalId) return;
-                        if (rivalCardModel.rivalIsPinned) unpinHomeRivalChallenge(user.id);
-                        else pinHomeRivalChallenge(user.id, homeRivalSelection.challenge.id, rivalCardModel.rivalId);
-                        setHomeRivalVersion((version) => version + 1);
-                    }}
-                    onDismiss={() => {
-                        if (!user?.id) return;
-                        dismissHomeRivalCard(user.id);
-                        setHomeRivalVersion((version) => version + 1);
-                    }}
-                />
-                </div>
+                {activeChallengeId && (
+                    <SquadBoostCard
+                        competitionId={activeChallengeId}
+                        compact
+                        onLogSession={() => setQuickLog(true)}
+                    />
+                )}
                 {user && (
                     <GettingStarted
                         user={user}
@@ -938,7 +1052,7 @@ export default function MySpace() {
                         onOpenChallenge={(id) => navigate(`/competition/${id}?tab=feed&coach=setup`)}
                     />
                 )}
-                {user && <ComebackBench/>}
+                {user && <ComebackBench offersOnly/>}
 
                 {/* Phone stays one column: streak, workouts, challenges.
                     md+ (fold and up): streak and challenges share one
@@ -986,6 +1100,15 @@ export default function MySpace() {
                         }
                     </div>
                 </div>
+
+                {user && !userLoading && (
+                    <TrophyCaseHistory
+                        user={user}
+                        workouts={workouts}
+                        workoutSummary={workoutSummary}
+                        competitions={competitions}
+                    />
+                )}
             </div>
 
             {linkStrava && <LinkStravaScreen setModal={setLinkStrava}/>}

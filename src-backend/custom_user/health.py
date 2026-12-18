@@ -526,7 +526,7 @@ def _gain_from_route(ow_workout: dict):
     if len(altitudes) < 3:
         return None
     climbed = 0.0
-    for previous, nxt in zip(altitudes, altitudes[1:]):
+    for previous, nxt in zip(altitudes, altitudes[1:], strict=False):
         if nxt > previous:
             climbed += nxt - previous
     return climbed if climbed > 0 else None

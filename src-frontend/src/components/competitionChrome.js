@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from "react";
 import {useNavigate, useSearchParams} from "react-router-dom";
 import {useDispatch} from "react-redux";
-import {Megaphone, Settings, Timer, UserRoundPlus} from "lucide-react";
+import {Megaphone, Share2, SlidersHorizontal, Timer, UserRoundPlus} from "lucide-react";
 import {competitionsApi} from "../utils/reducers/competitionsSlice";
 import {useLeaveCompetitionMutation} from "../utils/reducers/joinSlice";
 import {messageResults, useGetDrillConfigsQuery, useGetDrillMessageByIdQuery, useGetDrillMessagesQuery, useGetWorkoutCoachMessageQuery, useLazyGetDrillMessagesQuery} from "../utils/reducers/drillInstructorSlice";
@@ -25,6 +25,7 @@ import PersonaAvatar from "./PersonaAvatar";
 import ProfileAvatar from "./ProfileAvatar";
 import {OrderRibbon, RoastGallery, coachAccentStyle, accentHex} from "./gameBits";
 import {OverlaySheet} from "../forms/basicComponents";
+import ShareMomentModal from "./ShareMomentModal";
 import {elapsedSince, timeAgo} from "../utils/time";
 import {useProtectedImage} from "../utils/protectedMedia";
 import usePollingInterval from "../utils/usePollingInterval";
@@ -32,7 +33,7 @@ import {confirmAction} from "../utils/dialogs";
 import {toast} from "../utils/toasts";
 import {feedSfxItems, useSfxObserver} from "../utils/sfx";
 import {pageResults, scoreGoals} from "../utils/queryPage";
-import {challengeEndChip} from "../utils/challenge";
+import {challengeDaysLeftLabel, challengeEndChip} from "../utils/challenge";
 import {displayCoachText} from "../utils/coachText";
 import {Isolate} from "../utils/miscellaneous";
 
@@ -92,6 +93,12 @@ export function CompetitionHead({competition, feed, isOwner, goals, user, archiv
 
 
     const endChip = challengeEndChip(competition.end_date, competition.end_date_fmt, new Date(), language);
+    const daysLeftText = challengeDaysLeftLabel(competition.end_date);
+    const headerStatusText = endChip?.kind === "ended"
+        ? endChip.text
+        : endChip?.kind === "last"
+            ? endChip.text
+            : daysLeftText;
 
     const showGoals = scoredGoals.length > 0 || isOwner;
 
@@ -100,16 +107,16 @@ export function CompetitionHead({competition, feed, isOwner, goals, user, archiv
             <div className="p-5 sm:p-6">
                 <h1 className="font-display text-xl uppercase tracking-wide">{competition.name}</h1>
                 <div className="mt-0.5 flex items-center justify-between gap-3">
-                    <p className="text-xs text-muted">{competition.start_date_fmt} - {competition.end_date_fmt}</p>
+                    <p className="text-xs text-muted">{competition.start_date_fmt} – {competition.end_date_fmt}</p>
                     {endChip && endChip.kind === "ended" ? (
-                        <span className="shrink-0 text-xs text-muted">{endChip.text}</span>
-                    ) : endChip ? (
-                        <span className={"shrink-0 inline-flex items-center gap-1.5 text-sm font-extrabold tracking-wide " +
-                            (endChip.kind === "last"
+                        <span className="shrink-0 text-xs text-muted">{headerStatusText}</span>
+                    ) : headerStatusText ? (
+                        <span className={"shrink-0 inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide " +
+                            (endChip?.kind === "last"
                                 ? "uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300"
                                 : "text-ink-950 dark:text-white/80")}>
-                            {endChip.kind === "last" ? <Timer className="h-4 w-4"/> : null}
-                            {endChip.text}
+                            {endChip?.kind === "last" ? <Timer className="h-3.5 w-3.5"/> : null}
+                            {headerStatusText}
                         </span>
                     ) : null}
                 </div>
@@ -130,18 +137,18 @@ export function CompetitionHead({competition, feed, isOwner, goals, user, archiv
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                     <div className="flex items-baseline gap-1.5 shrink-0">
-                        <span className="text-2xl font-display text-volt-500 dark:text-volt-400">{countTotal}</span>
-                        <span className="uppercase text-xs tracking-wide text-muted">workouts</span>
+                        <span className="text-2xl font-display tabular-nums text-ink-950 dark:text-white">{countTotal}</span>
+                        <span className="uppercase text-xs tracking-wide text-muted">crew workouts</span>
                     </div>
                     {Object.entries(countGroups).map(([label, count], index) => (
                         <div key={"stat" + index} className="hidden lg:flex lg:flex-col lg:items-center shrink-0 px-1">
-                            <span className="text-lg font-semibold leading-tight">{count}</span>
-                            <span className="uppercase text-xs tracking-wide text-gray-500">{sportLabelShort(label)}</span>
+                            <span className="text-lg font-semibold leading-tight tabular-nums">{count}</span>
+                            <span className="uppercase text-xs tracking-wide text-muted">{sportLabelShort(label)}</span>
                         </div>
                     ))}
                     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
                         {isOwner && (
-                            <HeaderIconButton title="Settings" icon={Settings} onClick={() => setShowEditCompetitionModal(competition.id)}/>
+                            <HeaderIconButton title="Edit challenge" icon={SlidersHorizontal} onClick={() => setShowEditCompetitionModal(competition.id)}/>
                         )}
                         {isOwner && (
                             <HeaderIconButton title="Coach settings" icon={Megaphone} onClick={() => setShowDrillInstructorModal(true)}/>
@@ -318,14 +325,19 @@ function FeedCard({children}) {
     );
 }
 
-function CoachSpeech({persona, children}) {
+function CoachSpeech({persona, children, compact = false}) {
     if (!children) return null;
     const accentVars = coachAccentStyle(persona?.theme_color);
     return (
         <div className="flex items-start gap-2">
-            <PersonaAvatar persona={persona} size={28} glow className="mt-0.5"/>
+            {!compact && <PersonaAvatar persona={persona} size={28} glow className="mt-0.5"/>}
             <blockquote className="coach-quote coach-quote--inline relative min-w-0 flex-1 rounded-2xl px-3.5 py-2.5"
                         style={accentVars}>
+                {compact && persona?.name && (
+                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wider" style={{color: "var(--coach-accent)"}}>
+                        {persona.name}
+                    </p>
+                )}
                 <p className="relative text-[15px] leading-relaxed break-words">{children}</p>
             </blockquote>
         </div>
@@ -510,7 +522,7 @@ function pointsRowExplain(row) {
     );
 }
 
-export function PointsChip({capped, raw, size = "md", message = null}) {
+export function PointsChip({capped, raw, size = "md", message = null, mine = true}) {
     const [open, setOpen] = useState(false);
     const needDetail = open && message?.id && !(message.points_breakdown || []).length;
     const {data: detail} = useGetDrillMessageByIdQuery(message?.id, {skip: !needDetail});
@@ -519,10 +531,10 @@ export function PointsChip({capped, raw, size = "md", message = null}) {
     const starred = raw != null && Number(capped) !== Number(raw);
     const t = Math.min(1, n / 100);
     const large = size === "lg";
-    const cheapMotion = typeof window !== "undefined" && (
+    const cheapMotion = !mine || (typeof window !== "undefined" && (
         window.matchMedia("(prefers-reduced-motion: reduce)").matches
         || window.matchMedia("(hover: none)").matches
-    );
+    ));
     const sparkN = cheapMotion ? 0 : Math.max(1, Math.round(t * 7));
     const sparks = [];
     for (let i = 0; i < sparkN; i += 1) {
@@ -557,18 +569,21 @@ export function PointsChip({capped, raw, size = "md", message = null}) {
                 className="points-chip-wrap relative inline-flex shrink-0 items-center justify-center p-3 -m-3">
                 {sparks}
                 <span
-                    className="points-chip-bob relative z-[1] inline-flex flex-col items-center gap-0.5"
-                    style={{
+                    className={(mine ? "points-chip-bob " : "") + "relative z-[1] inline-flex flex-col items-center gap-0.5"}
+                    style={mine ? {
                         "--pg": `${12 + t * 28}px`,
                         "--pa": 0.22 + t * 0.5,
                         "--px": `${0.5 + t * 2.4}px`,
                         "--py": `${0.4 + t * 2}px`,
                         "--pr": `${0.4 + t * 2.4}deg`,
                         "--pd": `${2.6 - t * 1.15}s`,
-                    }}
+                    } : undefined}
                 >
-                    <span className={"points-chip rounded-full text-ink-950 font-extrabold whitespace-nowrap tabular-nums leading-none " +
-                        (large ? "text-[15px] px-3 py-1.5" : "text-[12px] px-2 py-0.5") + " bg-volt-400"}>
+                    <span className={"rounded-full font-extrabold whitespace-nowrap tabular-nums leading-none " +
+                        (large ? "text-[15px] px-3 py-1.5 " : "text-[12px] px-2 py-0.5 ") +
+                        (mine
+                            ? "points-chip text-ink-950 bg-volt-400"
+                            : "border border-white/10 bg-[var(--surface-2)] text-[var(--other)]")}>
                         +{Math.round(n).toLocaleString()}P{starred ? "*" : ""}
                     </span>
                 </span>
@@ -744,8 +759,22 @@ function galleryCardsFor(message, name, persona) {
     }];
 }
 
-function CoachLine({persona, body}) {
+function CoachLine({persona, body, compact = false}) {
     if (!String(body || "").trim()) return null;
+    const accent = accentHex(persona?.theme_color);
+    if (compact) {
+        return (
+            <div className="mt-3 rounded-[16px] border-l-2 px-3 py-2"
+                 style={{background: "var(--surface-2)", borderLeftColor: accent}}>
+                {persona?.name && (
+                    <p className="mb-0.5 text-[11px] font-bold uppercase tracking-wider" style={{color: accent}}>
+                        {persona.name}
+                    </p>
+                )}
+                <p className="min-w-0 text-sm leading-snug break-words">{body}</p>
+            </div>
+        );
+    }
     return (
         <div className="mt-3 flex items-start gap-2 rounded-[20px] px-3 py-2" style={{background: "var(--surface-2)"}}>
             <PersonaAvatar persona={persona} size={28}/>
@@ -754,16 +783,18 @@ function CoachLine({persona, body}) {
     );
 }
 
-export function ActivityCoachPost({message, persona, canReply, defaultOpen, competitionId, visionCapable, hero = false, meId = null}) {
+export function ActivityCoachPost({message, persona, canReply, defaultOpen, competitionId, visionCapable, hero = false, meId = null, compactCoach = false}) {
     const {data: me} = useGetUserByIdQuery("me");
     const mine = (meId ?? me?.id) != null && message.workout_user_id === (meId ?? me?.id);
     const coachBody = cleanBody(message.body);
     const gallery = galleryCardsFor(message, message.athlete_name || "Athlete", persona);
     const [lightbox, setLightbox] = useState(null);
     const [detailOpen, setDetailOpen] = useState(false);
+    const [shareOpen, setShareOpen] = useState(false);
     const showThread = canReply || threadReplies(message).length > 0;
     const title = workoutTitle(message);
     const name = message.athlete_name || "Athlete";
+    const shownPic = displayedActivityPicture(message);
     return (
         <ActivityReactProvider message={message}>
         <article className="relative min-w-0 overflow-hidden text-ink-950 dark:text-white" style={cardSurface(mine)}>
@@ -805,14 +836,24 @@ export function ActivityCoachPost({message, persona, canReply, defaultOpen, comp
                 {!!message.order_ribbon && (
                     <div className="mt-2"><OrderRibbon show/></div>
                 )}
-                <CoachLine persona={persona} body={coachBody}/>
+                <CoachLine persona={persona} body={coachBody} compact={compactCoach}/>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <ActivityStampIcons/>
                         <ActivityStampButton/>
+                        <button
+                            type="button"
+                            onClick={() => setShareOpen(true)}
+                            aria-label={`Share ${name}'s ${title} recap`}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-xs font-bold text-muted hover:text-white transition"
+                            style={{border: "1px solid var(--hairline)"}}
+                        >
+                            <Share2 className="h-3.5 w-3.5" aria-hidden="true"/>
+                            Share
+                        </button>
                     </div>
                     <PointsChip capped={message.points_capped} raw={message.points_raw}
-                                size={hero ? "lg" : "md"} message={message}/>
+                                size={hero ? "lg" : "md"} message={message} mine={mine}/>
                 </div>
                 {showThread && (
                     <CoachThread message={message} persona={persona} canReply={canReply}
@@ -833,11 +874,33 @@ export function ActivityCoachPost({message, persona, canReply, defaultOpen, comp
                                       onOpen={(index) => setLightbox(index)}/>
                     <FeedStats message={message} mine={mine}/>
                     <CoachLine persona={persona} body={coachBody}/>
+                    <div className="mt-3">
+                        <button
+                            type="button"
+                            onClick={() => { setDetailOpen(false); setShareOpen(true); }}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 btn-plate-ink px-4 py-2 text-xs font-bold"
+                        >
+                            <Share2 className="h-3.5 w-3.5" aria-hidden="true"/>
+                            Share recap card
+                        </button>
+                    </div>
                     {showThread && (
                         <CoachThread message={message} persona={persona} canReply={canReply}
                                      defaultOpen className="mt-2"/>
                     )}
                 </OverlaySheet>
+            )}
+            {shareOpen && (
+                <ShareMomentModal
+                    title={title}
+                    athleteName={name}
+                    competitionName={message.competition_name}
+                    stats={feedTrio(message)}
+                    roast={coachBody}
+                    personaName={persona?.name || message.persona_name || "Coach"}
+                    imageUrl={shownPic?.url || null}
+                    onClose={() => setShareOpen(false)}
+                />
             )}
         </article>
         </ActivityReactProvider>
@@ -909,7 +972,7 @@ function PhotoMessage({message, persona, canReply, defaultOpen, now}) {
 }
 
 
-export function AnnouncementPost({message, persona, canReply, defaultOpen}) {
+export function AnnouncementPost({message, persona, canReply, defaultOpen, compactCoach = false}) {
     const kind = feedKindLabel(message.kind);
     const coachBody = cleanBody(message.body);
     const {src} = useProtectedImage(message.image, "card");
@@ -922,7 +985,7 @@ export function AnnouncementPost({message, persona, canReply, defaultOpen}) {
                 </span>
                 <span className="text-xs text-gray-400">{timeAgo(message.posted_at)}</span>
             </p>
-            <CoachSpeech persona={persona}>{coachBody}</CoachSpeech>
+            <CoachSpeech persona={persona} compact={compactCoach}>{coachBody}</CoachSpeech>
             {src && (
                 <button type="button" onClick={() => setLightbox(true)}
                         aria-label={kind === "Echo" ? "View Echo art" : `View ${kind}`}
@@ -956,7 +1019,7 @@ function OnDutyStrip({config, persona}) {
     const accent = accentHex(persona?.theme_color);
     return (
         <div className="mb-3 flex items-center gap-2.5 px-1" style={coachAccentStyle(accent)}>
-            <PersonaAvatar persona={persona} size={36} glow={enabled}/>
+            <PersonaAvatar persona={persona} size={32} glow={false}/>
             <div className="min-w-0">
                 <p className="font-display text-xs uppercase tracking-wider flex items-center gap-2">
                     <span className="truncate">{persona?.name || "Coach"}</span>
@@ -1072,6 +1135,7 @@ export function CoachCorner({competition, isOwner}) {
         };
         const canReply = Boolean(config.enabled && m.kind === "activity");
         const open = m.id === replyTargetId;
+        const sameCoach = Boolean(persona?.name && m.persona_name === persona.name);
         let post;
         if (m.kind === "photo") {
             post = (
@@ -1083,12 +1147,13 @@ export function CoachCorner({competition, isOwner}) {
                 <ActivityCoachPost message={m} persona={threadPersona} canReply={canReply}
                                    defaultOpen={open}
                                    competitionId={competition.id}
-                                   visionCapable={config.vision_capable}/>
+                                   visionCapable={config.vision_capable}
+                                   compactCoach={sameCoach}/>
             );
         } else {
             post = (
                 <AnnouncementPost message={m} persona={threadPersona} canReply={canReply}
-                                  defaultOpen={open}/>
+                                  defaultOpen={open} compactCoach={sameCoach}/>
             );
         }
         return (

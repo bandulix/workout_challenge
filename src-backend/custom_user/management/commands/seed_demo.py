@@ -78,7 +78,7 @@ class Command(BaseCommand):
             user = CustomUser.objects.filter(email=email).first()
             if user is None:
                 user = CustomUser.objects.create_user(
-                    email=email, password="password", first_name=first, last_name=last,
+                    email=email, password="password", first_name=first, last_name=last,  # noqa: S106
                     is_staff=staff, is_superuser=staff,
                 )
             user.is_verified = True

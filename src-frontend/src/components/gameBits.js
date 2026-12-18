@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from "react";
-import {ChevronLeft, ChevronRight, ScrollText, Share2, Trophy, X, Zap} from "lucide-react";
+import {Camera, ChevronLeft, ChevronRight, ScrollText, Share2, Trophy, X, Zap} from "lucide-react";
 import {useProtectedImage} from "../utils/protectedMedia";
 import {EmptyState, PaneHead, paneCardClass} from "./uiBits";
 import {READINESS_DISCLAIMER, bandEdge} from "../utils/readinessTheme";
@@ -49,8 +49,8 @@ export function trainedSummary(mood) {
     return {
         active,
         total,
-        label: `${active} of ${total} trained`,
-        hint: `${active} of ${total} ${total === 1 ? "athlete" : "athletes"} trained today`,
+        label: `${active} of ${total} crew trained today`,
+        hint: `${active} of ${total} ${total === 1 ? "crew member" : "crew members"} trained today`,
     };
 }
 
@@ -247,9 +247,18 @@ export function OrderCard({order}) {
                             You completed it
                         </span>
                     ) : (
-                        <span className="rounded-full bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-gray-300 text-xs font-bold uppercase tracking-wide px-2.5 py-1">
-                            Still open
-                        </span>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => window.dispatchEvent(new Event("wc:open-log"))}
+                                className="inline-flex min-h-[44px] items-center btn-plate px-4 py-2 text-xs font-bold"
+                            >
+                                Log Session
+                            </button>
+                            <span className="rounded-full bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-gray-300 text-xs font-bold uppercase tracking-wide px-2.5 py-1">
+                                Still open
+                            </span>
+                        </>
                     )}
                     {order.completers?.length > 0 && (
                         <span className="text-xs text-gray-600 dark:text-gray-400">
@@ -533,21 +542,27 @@ const HALL_RANGES = [
     {id: "all", label: "All"},
 ];
 
-export function HallOfRoasts({cards, persona}) {
+export function HallOfRoasts({cards, onPostPhoto}) {
     const [openIndex, setOpenIndex] = useState(null);
     const [expanded, setExpanded] = useState(false);
     const [range, setRange] = useState("all");
     const filtered = filterByAge(cards, range, (card) => card.posted_at);
     const {list, newest, topReacted} = hallShowcase(filtered);
     const many = list.length > newest.length + topReacted.length;
+    const handlePostPhoto = onPostPhoto || (() => window.dispatchEvent(new Event("wc:open-log")));
 
     if (!cards || cards.length === 0) {
         return (
             <div id="hall-of-roasts">
                 <PaneHead title="Hall of roasts" hint="Newest remixed photos"/>
                 <article className={paneCardClass}>
-                    <EmptyState persona={persona} title="Empty for now"
-                                body="Post a photo under a workout — the coach remixes it, and the shots land here."/>
+                    <EmptyState
+                        icon={Camera}
+                        title="No remixes yet"
+                        body="Post a photo under a workout — the coach remixes it, and the best shots land here."
+                        actionLabel="Post Workout Photo"
+                        onAction={handlePostPhoto}
+                    />
                 </article>
             </div>
         );
@@ -566,7 +581,7 @@ export function HallOfRoasts({cards, persona}) {
             </div>
             {list.length === 0 ? (
                 <article className={paneCardClass}>
-                    <EmptyState persona={persona} title="Nothing in this window"
+                    <EmptyState icon={Camera} title="Nothing in this window"
                                 body="Try a wider range — remixes outside it are still in the hall."/>
                 </article>
             ) : expanded ? (

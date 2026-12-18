@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Competition, ActivityGoal, Team, Award, ExpeditionCampaign, Duel, DuelBlock, SkiWeekCampaign, SambucaEntry
+from .models import Competition, ActivityGoal, Team, Award, ExpeditionCampaign, Duel, DuelBlock, SkiWeekCampaign, SambucaEntry, SquadBoost
 from .expedition import synchronize_expedition
 
 # Register your models here.
@@ -104,4 +104,11 @@ class SkiWeekCampaignAdmin(admin.ModelAdmin):
 class SambucaEntryAdmin(admin.ModelAdmin):
     list_display = ("campaign", "user", "kind", "amount", "resort_day", "logged_at")
     list_filter = ("kind",)
+
+
+@admin.register(SquadBoost)
+class SquadBoostAdmin(admin.ModelAdmin):
+    list_display = ("id", "competition", "title", "target_members", "min_minutes", "starts_at", "ends_at", "reward_points", "reward_shield", "unlocked_at")
+    list_filter = ("reward_shield",)
+
 

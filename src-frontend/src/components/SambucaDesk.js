@@ -44,6 +44,11 @@ export function SambucaCounter({count = 0, pointsEach = 0, onAdd, onUndo, lang =
         return () => clearTimeout(timer);
     }, [undoUntil, tick]);
 
+    const flashTimer = useRef(null);
+    useEffect(() => () => {
+        if (flashTimer.current) clearTimeout(flashTimer.current);
+    }, []);
+
     function enqueue(task) {
         const run = chain.current.then(task, task);
         chain.current = run.then(() => {}, () => {});
@@ -90,7 +95,8 @@ export function SambucaCounter({count = 0, pointsEach = 0, onAdd, onUndo, lang =
         } finally {
             inflight.current = Math.max(0, inflight.current - 1);
             if (!saved && inflight.current === 0) setShown(serverRef.current);
-            setTimeout(() => {
+            if (flashTimer.current) clearTimeout(flashTimer.current);
+            flashTimer.current = setTimeout(() => {
                 if (tapId.current === mine) addLock.current = false;
                 setFlash(false);
             }, TAP_GAP_MS);

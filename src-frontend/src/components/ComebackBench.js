@@ -44,7 +44,7 @@ const offerStatusCopy = {
 // Home card: the private "Your own pace" prompt plus any pending support
 // offers. It renders nothing when there is nothing to say. The controls
 // live in Settings -> Comeback (see ComebackPreferences below).
-export default function ComebackBench() {
+export default function ComebackBench({offersOnly = false} = {}) {
     const {data, isLoading} = useGetComebackBenchQuery();
     const [updatePreferences, {isLoading: isSaving}] = useUpdateComebackBenchMutation();
     const [respondToOffer, {isLoading: isResponding}] = useRespondToComebackSupportOfferMutation();
@@ -55,12 +55,13 @@ export default function ComebackBench() {
     const previousCount = data.previous_period?.workout_count ?? 0;
     const incomingOffers = data.incoming_offers || [];
     const outgoingOffers = data.outgoing_offers || [];
-    if (!data.prompt_visible && incomingOffers.length === 0 && outgoingOffers.length === 0) return null;
+    const showPrompt = !offersOnly && Boolean(data.prompt_visible);
+    if (!showPrompt && incomingOffers.length === 0 && outgoingOffers.length === 0) return null;
 
     return (
         <section className="mb-4 rounded-xl border border-ink-950/10 bg-white p-4 text-ink-950 shadow-sm dark:border-white/10 dark:bg-ink-900 dark:text-white"
                  aria-label="Private comeback bench">
-            {data.prompt_visible && (
+            {showPrompt && (
                 <div className="mb-3">
                     <h2 className="text-base font-bold">Your own pace</h2>
                     <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
