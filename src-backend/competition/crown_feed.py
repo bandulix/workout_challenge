@@ -114,7 +114,7 @@ def _join(names, language):
 
 
 def crown_caption(names, streaks, language):
-    pairs = list(zip(names, streaks or []))
+    pairs = list(zip(names, streaks or [], strict=False))
     platinum = [name for name, streak in pairs if is_platinum(streak)]
     if platinum:
         catalog = PLATINUM_LINES.get(language) or PLATINUM_LINES["en"]

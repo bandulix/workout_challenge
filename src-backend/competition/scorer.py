@@ -341,6 +341,11 @@ def trigger_workout_change(instance, new, changes):
 
     _bust_stats_cache_for(instance.user)
     trigger_recalc_points()
+    try:
+        from .squad_boost import evaluate_active_boosts_for_workout
+        evaluate_active_boosts_for_workout(instance)
+    except Exception:
+        logger.exception("Squad Boost evaluation failed for workout %s", instance.pk)
 
 
 def _resync_workout_competition_points(workout, factors=None):
@@ -705,6 +710,35 @@ def grant_listen_bonus(workout, competition, points):
     if points <= 0:
         return None
     award = _get_or_create_bonus_award(competition, LISTEN_AWARD_NAME, points)
+    if award.reward_points != points:
+        award.reward_points = points
+        award.save(update_fields=["reward_points"])
+    Points = apps.get_model("competition", "Points")
+    row, _created = Points.objects.get_or_create(
+        award=award,
+        workout=workout,
+        defaults={
+            "goal": None,
+            "points_raw": points,
+            "points_capped": points,
+        },
+    )
+    bump_stats_generation([competition.pk])
+    return row
+
+
+def grant_squad_boost_bonus(workout, competition, points, boost_id):
+    """Flat bonus awarded to qualifying workouts when a Squad Boost unlocks."""
+    if workout is None or competition is None:
+        return None
+    try:
+        points = int(points)
+    except (TypeError, ValueError):
+        return None
+    if points <= 0:
+        return None
+    name = f"Squad Boost #{boost_id}"[:60]
+    award = _get_or_create_bonus_award(competition, name, points)
     if award.reward_points != points:
         award.reward_points = points
         award.save(update_fields=["reward_points"])

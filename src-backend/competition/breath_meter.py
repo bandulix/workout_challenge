@@ -58,7 +58,7 @@ def compose_meter_post(name, reading, verdict_id, lang):
     try:
         value = round(float(reading), 2)
     except (TypeError, ValueError):
-        raise MeterError("bad reading")
+        raise MeterError("bad reading") from None
     if value < 0.05 or value > 3.5:
         raise MeterError("bad reading")
     who = (name or "Someone").strip() or "Someone"

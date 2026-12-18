@@ -474,7 +474,7 @@ def _recent_snowfall_cm(hourly, tz_name, now, hours):
     cutoff = now_local - datetime.timedelta(hours=hours)
     total = 0.0
     seen = False
-    for stamp, value in zip(times, values):
+    for stamp, value in zip(times, values, strict=False):
         try:
             moment = datetime.datetime.fromisoformat(str(stamp))
         except ValueError:
@@ -1069,7 +1069,7 @@ def compute_week_awards(campaign):
         for uid, days in water_days.items():
             ordered = sorted(days)
             best = run = 1
-            for previous, current in zip(ordered, ordered[1:]):
+            for previous, current in zip(ordered, ordered[1:], strict=False):
                 run = run + 1 if current == previous + datetime.timedelta(days=1) else 1
                 best = max(best, run)
             streaks[uid] = best

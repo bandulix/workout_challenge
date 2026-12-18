@@ -134,14 +134,14 @@ class CompetitionSerializer(serializers.ModelSerializer):
             try:
                 ZoneInfo(timezone_name)
             except ZoneInfoNotFoundError:
-                raise serializers.ValidationError({"skiweek_timezone": "Unknown timezone."})
+                raise serializers.ValidationError({"skiweek_timezone": "Unknown timezone."}) from None
         needs_resort = enabled and not (existing and existing.latitude is not None and not slug and not query)
         if slug or query:
             from .resorts import ResortError, resolve_resort
             try:
                 self._ski_resort = resolve_resort(slug=slug, query=query)
             except ResortError as exc:
-                raise serializers.ValidationError({"skiweek_resort_slug": str(exc)})
+                raise serializers.ValidationError({"skiweek_resort_slug": str(exc)}) from exc
         elif needs_resort and not (existing and existing.latitude is not None):
             raise serializers.ValidationError({"skiweek_resort_slug": "Pick an Alpine resort."})
         return attrs

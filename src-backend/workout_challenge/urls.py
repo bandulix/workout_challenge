@@ -24,6 +24,7 @@ from custom_user.jwt_views import (
 from rest_framework.routers import DefaultRouter
 from competition.views import CompetitionViewSet, TeamViewSet, ActivityGoalViewSet, PointsViewSet, CompetitionStatsQueryView, CompetitionStatsSummaryView, FeedQueryView, JoinCompetitionView, JoinTeamView, CeleryQueryView, PointsFactorsView
 from competition.expedition_api import ExpeditionShortcutVoteView, ExpeditionView
+from competition.squad_boost_api import SquadBoostView
 from competition.hall import HallArchiveView, HallPhotoFileView, HallPhotoListView
 from competition.skiweek_api import (
     SkiWeekCardImageView,
@@ -105,6 +106,7 @@ urlpatterns = [
     path('api/', include([
         path('', include(router.urls)),
         path('competition/<int:competition_id>/expedition/', ExpeditionView.as_view(), name='competition-expedition'),
+        path('competition/<int:competition_id>/squad-boost/', SquadBoostView.as_view(), name='competition-squad-boost'),
         path('skiweek/resorts/', SkiWeekResortListView.as_view(), name='skiweek-resorts'),
         path('hall/archive/', HallArchiveView.as_view(), name='hall-archive'),
         path('hall/photos/', HallPhotoListView.as_view(), name='hall-photos'),

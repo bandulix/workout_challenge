@@ -892,3 +892,66 @@ class SkiPhotoCard(models.Model):
 
     def __str__(self):
         return f"{self.kind} {self.campaign_id} {self.resort_day}"
+
+
+class SquadBoost(models.Model):
+    """48-hour cooperative crew quest scoped to a challenge.
+
+    When ``target_members`` distinct challenge participants each log at least
+    one qualifying non-Steps workout of ``min_minutes`` or longer inside
+    ``[starts_at, ends_at]``, the shared crew boost unlocks (awarding bonus
+    points and/or a streak shield).
+    """
+
+    competition = models.ForeignKey(
+        Competition,
+        on_delete=models.CASCADE,
+        related_name="squad_boosts",
+    )
+    created_by = models.ForeignKey(
+        CustomUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_squad_boosts",
+    )
+    title = models.CharField(max_length=80, default="48h Squad Boost")
+    target_members = models.PositiveSmallIntegerField(
+        default=3,
+        validators=[MinValueValidator(1)],
+    )
+    min_minutes = models.PositiveSmallIntegerField(
+        default=20,
+        validators=[MinValueValidator(1)],
+    )
+    starts_at = models.DateTimeField(default=timezone.now)
+    ends_at = models.DateTimeField()
+    reward_points = models.PositiveSmallIntegerField(default=15)
+    reward_shield = models.BooleanField(default=True)
+    unlocked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-starts_at", "-id"]
+        indexes = [
+            models.Index(fields=["competition", "starts_at", "ends_at"], name="squadboost_comp_window"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(target_members__gte=1), name="squadboost_target_gte_1"),
+            models.CheckConstraint(condition=models.Q(min_minutes__gte=1), name="squadboost_min_minutes_gte_1"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            raise ValidationError({"ends_at": "End time must be after start time."})
+
+    def save(self, *args, **kwargs):
+        if self.starts_at is None:
+            self.starts_at = timezone.now()
+        if self.ends_at is None:
+            self.ends_at = self.starts_at + timezone.timedelta(hours=48)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.title} ({self.competition_id}: {self.target_members} crew / {self.min_minutes}m)"

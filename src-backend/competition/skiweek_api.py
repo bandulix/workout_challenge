@@ -155,7 +155,7 @@ class SkiWeekSipView(APIView):
             return Response({"amount": "Amount must be 1, 2, or 3."}, status=400)
         confirm = str(request.data.get("confirm") or "").lower() in ("1", "true", "yes")
         try:
-            entry = log_sip(
+            log_sip(
                 campaign,
                 request.user,
                 amount=amount,
